@@ -105,15 +105,31 @@ struct DashboardView: View {
             )
             statusPill(
                 kind: .battery,
-                icon: client.pcTelemetry.isCharging ? "battery.100.bolt" : "battery.75",
+                icon: batteryPillIcon,
                 title: "Pin",
                 value: client.pcTelemetry.powerWatts > 0
                     ? "\(client.pcTelemetry.batteryPercent)% · \(Int(client.pcTelemetry.powerWatts))W"
                     : "\(client.pcTelemetry.batteryPercent)%",
-                accent: client.pcTelemetry.isCharging ? .green : .yellow
+                accent: batteryPillAccent
             )
         }
         .frame(height: 32)
+    }
+
+    private var batteryPillIcon: String {
+        switch client.pcTelemetry.batteryState {
+        case "charging": return "battery.100.bolt"
+        case "plugged_in": return "bolt.fill"
+        default: return "battery.75"
+        }
+    }
+
+    private var batteryPillAccent: Color {
+        switch client.pcTelemetry.batteryState {
+        case "charging": return .green
+        case "plugged_in": return .cyan
+        default: return .yellow
+        }
     }
 
     private func statusPill(kind: StatusDetailKind, icon: String, title: String, value: String, accent: Color) -> some View {

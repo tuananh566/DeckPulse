@@ -46,6 +46,9 @@ Server response:
     "gpuVramUsedGb": 1.8,
     "gpuVramTotalGb": 8.0,
     "gpuFanRpm": 1800,
+    "gpus": [
+      { "id": "gpu-0", "name": "NVIDIA GeForce RTX 3060 Laptop GPU", "shortName": "RTX 3060", "isDiscrete": true, "load": 12.0, "temp": 52.0 }
+    ],
     "ramUsedGb": 11.4,
     "ramAvailableGb": 4.6,
     "ramTotalGb": 16.0,
@@ -60,6 +63,8 @@ Server response:
     ],
     "batteryPercent": 80,
     "isCharging": false,
+    "isPluggedIn": true,
+    "batteryState": "plugged_in",
     "powerWatts": 14.2,
     "batteryHealthPercent": 93,
     "batteryVoltageV": 15.8,

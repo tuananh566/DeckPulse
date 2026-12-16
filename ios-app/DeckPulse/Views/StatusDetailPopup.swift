@@ -45,6 +45,8 @@ struct StatusDetailPopup: View {
     let kind: StatusDetailKind
     let onDismiss: () -> Void
 
+    @State private var selectedGpuId: String = ""
+
     var body: some View {
         ZStack {
             Color.black.opacity(0.62)
@@ -204,36 +206,95 @@ struct StatusDetailPopup: View {
 
     private var gpuDetailContent: some View {
         let pc = client.pcTelemetry
-        let vramRatio = pc.gpuVramTotalGb > 0 ? min(max(pc.gpuVramUsedGb / pc.gpuVramTotalGb, 0), 1) : 0
+        let gpus = pc.gpus
+        let selectedGpu: GpuTelemetryItem? = gpus.first(where: { $0.id == selectedGpuId }) ?? gpus.first
+
+        let gpuId = selectedGpu?.id ?? ""
+        let gpuName = selectedGpu?.name ?? pc.gpuName
+        let gpuLoad = selectedGpu?.load ?? pc.gpuLoad
+        let gpuTemp = selectedGpu?.temp ?? pc.gpuTemp
+        let gpuHotSpot = selectedGpu?.hotSpotTemp
+        let gpuPower = selectedGpu?.powerWatts ?? pc.gpuPowerWatts
+        let gpuFan = selectedGpu?.fanRpm ?? pc.gpuFanRpm
+        let gpuCoreClk = selectedGpu?.coreClockMhz ?? pc.gpuCoreClockMhz
+        let gpuMemClk = selectedGpu?.memoryClockMhz ?? pc.gpuMemoryClockMhz
+        let vramUsed = selectedGpu?.vramUsedGb ?? pc.gpuVramUsedGb
+        let vramTotal = selectedGpu?.vramTotalGb ?? pc.gpuVramTotalGb
+        let vramRatio = vramTotal > 0 ? min(max(vramUsed / vramTotal, 0), 1) : 0
+
+        let loadHist = (!gpuId.isEmpty ? client.gpuLoadHistories[gpuId] : nil) ?? client.gpuLoadHistory
+        let tempHist = (!gpuId.isEmpty ? client.gpuTempHistories[gpuId] : nil) ?? client.gpuTempHistory
 
         return VStack(alignment: .leading, spacing: 8) {
-            if !pc.gpuName.isEmpty {
-                Text(pc.gpuName)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.purple)
-                    .lineLimit(1)
+            if gpus.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(gpus) { gpu in
+                            let active = gpu.id == selectedGpu?.id
+                            Button(action: {
+                                selectedGpuId = gpu.id
+                            }) {
+                                HStack(spacing: 5) {
+                                    Text(gpu.shortName)
+                                        .font(.system(size: 11, weight: .bold))
+                                    Text("\(Int(gpu.load))%")
+                                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                        .opacity(0.85)
+                                }
+                                .foregroundColor(active ? .black : .white)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(active ? Color.purple : Color(hex: "#141B2D"))
+                                .cornerRadius(8)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .stroke(active ? Color.purple : Color.white.opacity(0.1), lineWidth: 1)
+                                )
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                        }
+                    }
+                }
+            }
+
+            if !gpuName.isEmpty {
+                HStack(spacing: 6) {
+                    Text(gpuName)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.purple)
+                        .lineLimit(1)
+                    if let hot = gpuHotSpot, hot > 0 {
+                        Spacer()
+                        Text(String(format: "HotSpot %.0f°C", hot))
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundColor(.orange)
+                    }
+                }
             }
 
             HStack(spacing: 8) {
-                metricBox(title: "Mức tải", value: String(format: "%.1f%%", pc.gpuLoad), accent: .purple)
-                metricBox(title: "Nhiệt độ", value: pc.gpuTemp > 0 ? String(format: "%.0f°C", pc.gpuTemp) : "--", accent: .orange)
-                metricBox(title: "Công suất", value: pc.gpuPowerWatts > 0 ? String(format: "%.1f W", pc.gpuPowerWatts) : "--", accent: .yellow)
-                metricBox(title: "Quạt GPU", value: pc.gpuFanRpm > 0 ? "\(pc.gpuFanRpm) RPM" : "--", accent: .cyan)
+                metricBox(title: "Mức tải", value: String(format: "%.1f%%", gpuLoad), accent: .purple)
+                metricBox(title: "Nhiệt độ", value: gpuTemp > 0 ? String(format: "%.0f°C", gpuTemp) : "--", accent: .orange)
+                metricBox(title: "Công suất", value: gpuPower > 0 ? String(format: "%.1f W", gpuPower) : "--", accent: .yellow)
+                metricBox(title: "Quạt GPU", value: gpuFan > 0 ? "\(gpuFan) RPM" : "--", accent: .cyan)
             }
 
             HStack(spacing: 8) {
-                metricBox(title: "Core Clock", value: pc.gpuCoreClockMhz > 0 ? "\(Int(pc.gpuCoreClockMhz)) MHz" : "--", accent: .blue)
-                metricBox(title: "Mem Clock", value: pc.gpuMemoryClockMhz > 0 ? "\(Int(pc.gpuMemoryClockMhz)) MHz" : "--", accent: .green)
+                metricBox(title: "Core Clock", value: gpuCoreClk > 0 ? "\(Int(gpuCoreClk)) MHz" : "--", accent: .blue)
+                metricBox(title: "Mem Clock", value: gpuMemClk > 0 ? "\(Int(gpuMemClk)) MHz" : "--", accent: .green)
+                if vramTotal == 0 && vramUsed > 0 {
+                    metricBox(title: "VRAM đã dùng", value: String(format: "%.2f GB", vramUsed), accent: .purple)
+                }
             }
 
-            if pc.gpuVramTotalGb > 0 {
+            if vramTotal > 0 {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
                         Text("VRAM đang dùng")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(.gray)
                         Spacer()
-                        Text(String(format: "%.2f / %.1f GB (%.0f%%)", pc.gpuVramUsedGb, pc.gpuVramTotalGb, vramRatio * 100))
+                        Text(String(format: "%.2f / %.1f GB (%.0f%%)", vramUsed, vramTotal, vramRatio * 100))
                             .font(.system(size: 11, weight: .bold, design: .monospaced))
                             .foregroundColor(.white)
                     }
@@ -256,15 +317,15 @@ struct StatusDetailPopup: View {
             HStack(spacing: 8) {
                 SparklineCard(
                     title: "Tải GPU (60s)",
-                    valueText: "\(Int(pc.gpuLoad))%",
-                    data: client.gpuLoadHistory,
+                    valueText: "\(Int(gpuLoad))%",
+                    data: loadHist,
                     fixedMax: 100,
                     accent: .purple
                 )
                 SparklineCard(
                     title: "Nhiệt độ GPU (60s)",
-                    valueText: pc.gpuTemp > 0 ? "\(Int(pc.gpuTemp))°C" : "--",
-                    data: client.gpuTempHistory,
+                    valueText: gpuTemp > 0 ? "\(Int(gpuTemp))°C" : "--",
+                    data: tempHist,
                     fixedMax: 100,
                     accent: .orange
                 )
@@ -400,19 +461,41 @@ struct StatusDetailPopup: View {
 
     private var batteryDetailContent: some View {
         let pc = client.pcTelemetry
-        let timeStr: String = {
-            if pc.isCharging { return "Đang sạc" }
-            guard let mins = pc.batteryRemainingMinutes, mins > 0 else { return "--" }
-            let h = mins / 60
-            let m = mins % 60
-            return h > 0 ? "\(h)g \(m)p" : "\(m) phút"
-        }()
+
+        let stateLabel: String
+        let stateColor: Color
+        let chartColor: Color
+        let timeStr: String
+
+        switch pc.batteryState {
+        case "charging":
+            stateLabel = "Đang sạc"
+            stateColor = .green
+            chartColor = .green
+            timeStr = "Đang nạp"
+        case "plugged_in":
+            stateLabel = "Cắm nguồn"
+            stateColor = .cyan
+            chartColor = .green
+            timeStr = "Đang giữ mức"
+        default:
+            stateLabel = "Đang xả"
+            stateColor = .yellow
+            chartColor = .yellow
+            if let mins = pc.batteryRemainingMinutes, mins > 0 {
+                let h = mins / 60
+                let m = mins % 60
+                timeStr = h > 0 ? "\(h)g \(m)p" : "\(m) phút"
+            } else {
+                timeStr = "--"
+            }
+        }
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                metricBox(title: "Mức pin", value: "\(pc.batteryPercent)%", accent: pc.isCharging ? .green : .yellow)
-                metricBox(title: "Trạng thái", value: pc.isCharging ? "Đang sạc" : "Đang xả", accent: pc.isCharging ? .green : .orange)
-                metricBox(title: "Công suất", value: pc.powerWatts > 0 ? String(format: "%.1f W", pc.powerWatts) : "--", accent: .cyan)
+                metricBox(title: "Mức pin", value: "\(pc.batteryPercent)%", accent: stateColor)
+                metricBox(title: "Trạng thái", value: stateLabel, accent: stateColor)
+                metricBox(title: "Công suất", value: pc.powerWatts > 0 ? String(format: "%.1f W", pc.powerWatts) : "0.0 W", accent: chartColor)
                 metricBox(title: "Thời gian còn", value: timeStr, accent: .blue)
             }
 
@@ -436,10 +519,10 @@ struct StatusDetailPopup: View {
 
             SparklineCard(
                 title: "Công suất sạc / xả 60 giây gần nhất (W)",
-                valueText: pc.powerWatts > 0 ? String(format: "%.1f W", pc.powerWatts) : "--",
+                valueText: pc.powerWatts > 0 ? String(format: "%.1f W", pc.powerWatts) : "0.0 W",
                 data: client.batteryWattsHistory,
                 fixedMax: nil,
-                accent: pc.isCharging ? .green : .yellow
+                accent: chartColor
             )
         }
     }

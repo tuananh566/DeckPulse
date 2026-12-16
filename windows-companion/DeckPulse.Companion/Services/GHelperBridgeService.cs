@@ -2,8 +2,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using DeckPulse.Companion.Models;
 using Microsoft.Win32.SafeHandles;
 
@@ -16,6 +16,11 @@ public class GHelperBridgeService
         "GHelper",
         "config.json");
 
+    private const uint BM_CLICK = 0x00F5;
+    private const uint WM_MOUSEMOVE = 0x0200;
+    private const uint WM_LBUTTONDOWN = 0x0201;
+    private const uint WM_LBUTTONUP = 0x0202;
+
     private const uint GENERIC_READ = 0x80000000;
     private const uint GENERIC_WRITE = 0x40000000;
     private const uint FILE_SHARE_READ = 1;
@@ -25,52 +30,95 @@ public class GHelperBridgeService
     private const uint DEVS_METHOD = 0x53564544; // "DEVS"
     private const uint DEVICE_BATTERY_LIMIT = 0x00120057;
     private const uint DEVICE_PERFORMANCE_MODE = 0x00120075;
-    private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
+    private sealed class GHelperControls
+    {
+        public IntPtr MainWindow { get; set; }
+        public IntPtr SilentButton { get; set; }
+        public IntPtr BalancedButton { get; set; }
+        public IntPtr TurboButton { get; set; }
+        public IntPtr ModeLabel { get; set; }
+        public IntPtr BatterySlider { get; set; }
+        public IntPtr BatteryLimitLabel { get; set; }
+    }
 
     public GHelperState GetState()
     {
+        var procs = Process.GetProcessesByName("GHelper");
         var state = new GHelperState
         {
-            Running = Process.GetProcessesByName("GHelper").Length > 0
+            Running = procs.Length > 0
         };
 
-        var node = ReadConfigShared();
-        if (node == null) return state;
-
-        try
+        // 1. Primary: Read live in-memory state directly from G-Helper's window labels
+        var ctrls = FindGHelperControls(procs);
+        if (ctrls != null)
         {
-            if (node.TryGetPropertyValue("performance_mode", out var pmNode) && pmNode != null)
+            if (ctrls.ModeLabel != IntPtr.Zero)
             {
-                int mode = pmNode.GetValue<int>();
-                state.PerformanceMode = mode switch
-                {
-                    0 => "Balanced",
-                    1 => "Turbo",
-                    2 => "Silent",
-                    _ => node.TryGetPropertyValue($"mode_name_{mode}", out var nameNode) && nameNode != null
-                        ? nameNode.GetValue<string>()
-                        : $"Custom ({mode})"
-                };
+                var modeText = GetControlText(ctrls.ModeLabel);
+                var parsedMode = ParseModeFromLabel(modeText);
+                if (!string.IsNullOrEmpty(parsedMode))
+                    state.PerformanceMode = parsedMode;
             }
 
-            if (node.TryGetPropertyValue("charge_limit", out var clNode) && clNode != null)
+            if (ctrls.BatteryLimitLabel != IntPtr.Zero)
             {
-                state.ChargeLimit = clNode.GetValue<int>();
+                var batText = GetControlText(ctrls.BatteryLimitLabel);
+                if (TryParseBatteryLimitFromLabel(batText, out int limit))
+                    state.ChargeLimit = limit;
             }
         }
-        catch { }
+
+        // 2. Fallback to config.json if any field wasn't obtained from live window
+        if (string.IsNullOrEmpty(state.PerformanceMode) || state.ChargeLimit == 0 || ctrls == null)
+        {
+            var node = ReadConfigShared();
+            if (node != null)
+            {
+                try
+                {
+                    if ((ctrls == null || ctrls.ModeLabel == IntPtr.Zero) &&
+                        node.TryGetPropertyValue("performance_mode", out var pmNode) && pmNode != null)
+                    {
+                        int mode = pmNode.GetValue<int>();
+                        state.PerformanceMode = mode switch
+                        {
+                            0 => "Balanced",
+                            1 => "Turbo",
+                            2 => "Silent",
+                            _ => node.TryGetPropertyValue($"mode_name_{mode}", out var nameNode) && nameNode != null
+                                ? nameNode.GetValue<string>()
+                                : $"Custom ({mode})"
+                        };
+                    }
+
+                    if ((ctrls == null || ctrls.BatteryLimitLabel == IntPtr.Zero) &&
+                        node.TryGetPropertyValue("charge_limit", out var clNode) && clNode != null)
+                    {
+                        state.ChargeLimit = clNode.GetValue<int>();
+                    }
+                }
+                catch { }
+            }
+        }
 
         return state;
     }
 
     public bool ApplySettings(string? performanceMode, int? chargeLimit)
     {
-        try
-        {
-            var node = ReadConfigShared() ?? new JsonObject();
-            bool changed = false;
+        var procs = Process.GetProcessesByName("GHelper");
+        var ctrls = FindGHelperControls(procs);
+        bool applied = false;
 
-            if (!string.IsNullOrWhiteSpace(performanceMode))
+        if (!string.IsNullOrWhiteSpace(performanceMode))
+        {
+            if (ctrls != null && SetPerformanceModeLive(ctrls, performanceMode))
+            {
+                applied = true;
+            }
+            else
             {
                 int modeId = performanceMode.ToLowerInvariant() switch
                 {
@@ -79,57 +127,213 @@ public class GHelperBridgeService
                     "silent" => 2,
                     _ => -1
                 };
-                if (modeId >= 0)
-                {
-                    AsusAcpiSet(DEVICE_PERFORMANCE_MODE, (uint)modeId);
-                    node["performance_mode"] = modeId;
-                    changed = true;
-                }
+                if (modeId >= 0 && AsusAcpiSet(DEVICE_PERFORMANCE_MODE, (uint)modeId))
+                    applied = true;
             }
-
-            if (chargeLimit.HasValue && chargeLimit.Value is >= 40 and <= 100)
-            {
-                AsusAcpiSet(DEVICE_BATTERY_LIMIT, (uint)chargeLimit.Value);
-                node["charge_limit"] = chargeLimit.Value;
-                changed = true;
-            }
-
-            if (!changed) return false;
-
-            string? ghelperExePath = null;
-            var procs = Process.GetProcessesByName("GHelper");
-            foreach (var p in procs)
-            {
-                ghelperExePath ??= GetProcessExecutablePath(p);
-                try { p.Kill(); p.WaitForExit(1500); } catch { }
-            }
-
-            Directory.CreateDirectory(Path.GetDirectoryName(GHelperConfigPath)!);
-            File.WriteAllText(GHelperConfigPath, node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-
-            if (!string.IsNullOrEmpty(ghelperExePath) && File.Exists(ghelperExePath))
-            {
-                Process.Start(new ProcessStartInfo(ghelperExePath) { UseShellExecute = true });
-                Thread.Sleep(300);
-            }
-
-            return true;
         }
-        catch
+
+        if (chargeLimit.HasValue && chargeLimit.Value is >= 40 and <= 100)
         {
-            return false;
+            if (ctrls != null && ctrls.BatterySlider != IntPtr.Zero)
+            {
+                if (SetBatteryLimitLive(ctrls, chargeLimit.Value))
+                    applied = true;
+            }
+            else if (AsusAcpiSet(DEVICE_BATTERY_LIMIT, (uint)chargeLimit.Value))
+            {
+                applied = true;
+            }
         }
+
+        return applied;
     }
 
     public void FocusGHelperWindow()
     {
         var procs = Process.GetProcessesByName("GHelper");
-        if (procs.Length > 0 && procs[0].MainWindowHandle != IntPtr.Zero)
+        var ctrls = FindGHelperControls(procs);
+        if (ctrls != null && ctrls.MainWindow != IntPtr.Zero)
         {
-            ShowWindow(procs[0].MainWindowHandle, 9);
-            SetForegroundWindow(procs[0].MainWindowHandle);
+            ShowWindow(ctrls.MainWindow, 9);
+            SetForegroundWindow(ctrls.MainWindow);
         }
     }
+
+    private static bool SetPerformanceModeLive(GHelperControls ctrls, string targetMode)
+    {
+        IntPtr btn = targetMode.Trim().ToLowerInvariant() switch
+        {
+            "silent" => ctrls.SilentButton,
+            "balanced" => ctrls.BalancedButton,
+            "turbo" => ctrls.TurboButton,
+            _ => IntPtr.Zero
+        };
+
+        if (btn == IntPtr.Zero)
+            return false;
+
+        // Send BM_CLICK to the hidden WinForms button (never shows or steals focus)
+        PostMessage(btn, BM_CLICK, IntPtr.Zero, IntPtr.Zero);
+        Thread.Sleep(150);
+
+        if (ctrls.ModeLabel != IntPtr.Zero)
+        {
+            var cur = ParseModeFromLabel(GetControlText(ctrls.ModeLabel));
+            if (string.Equals(cur, targetMode.Trim(), StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        // Fallback: simulate LButtonDown + LButtonUp at button center
+        if (GetClientRect(btn, out var rect))
+        {
+            var center = MakeLParam(Math.Max(1, rect.Right / 2), Math.Max(1, rect.Bottom / 2));
+            PostMessage(btn, WM_LBUTTONDOWN, (IntPtr)1, center);
+            PostMessage(btn, WM_LBUTTONUP, IntPtr.Zero, center);
+            Thread.Sleep(150);
+        }
+
+        return true;
+    }
+
+    private static bool SetBatteryLimitLive(GHelperControls ctrls, int target)
+    {
+        if (ctrls.BatterySlider == IntPtr.Zero || !GetClientRect(ctrls.BatterySlider, out var rect))
+            return false;
+
+        int width = Math.Max(10, rect.Right);
+        int y = Math.Max(1, rect.Bottom / 2);
+
+        int lo = 2;
+        int hi = Math.Max(4, width - 2);
+        int x = Math.Clamp((int)Math.Round((target - 40.0) / 60.0 * width), lo, hi);
+
+        for (int attempt = 0; attempt < 8; attempt++)
+        {
+            var lparam = MakeLParam(x, y);
+            SendMessage(ctrls.BatterySlider, WM_LBUTTONDOWN, (IntPtr)1, lparam);
+            SendMessage(ctrls.BatterySlider, WM_MOUSEMOVE, (IntPtr)1, lparam);
+            SendMessage(ctrls.BatterySlider, WM_LBUTTONUP, IntPtr.Zero, lparam);
+            Thread.Sleep(45);
+
+            if (ctrls.BatteryLimitLabel == IntPtr.Zero)
+                return true;
+
+            if (!TryParseBatteryLimitFromLabel(GetControlText(ctrls.BatteryLimitLabel), out int current))
+                break;
+
+            if (current == target)
+                return true;
+
+            if (current < target)
+                lo = x + 1;
+            else
+                hi = x - 1;
+
+            if (lo > hi)
+                break;
+
+            x = (lo + hi) / 2;
+        }
+
+        return true;
+    }
+
+    private static GHelperControls? FindGHelperControls(Process[] procs)
+    {
+        if (procs.Length == 0) return null;
+
+        var pids = procs.Select(p => (uint)p.Id).ToHashSet();
+        IntPtr mainHwnd = IntPtr.Zero;
+
+        EnumWindows((hWnd, _) =>
+        {
+            GetWindowThreadProcessId(hWnd, out uint pid);
+            if (!pids.Contains(pid)) return true;
+
+            var title = GetControlText(hWnd);
+            if (title.StartsWith("G-Helper", StringComparison.OrdinalIgnoreCase))
+            {
+                mainHwnd = hWnd;
+                return false;
+            }
+            return true;
+        }, IntPtr.Zero);
+
+        if (mainHwnd == IntPtr.Zero)
+            return null;
+
+        var ctrls = new GHelperControls { MainWindow = mainHwnd };
+
+        EnumChildWindows(mainHwnd, (ch, _) =>
+        {
+            var cls = GetControlClassName(ch);
+            var text = GetControlText(ch);
+
+            if (cls.Contains("Button", StringComparison.OrdinalIgnoreCase))
+            {
+                if (text.Equals("Silent", StringComparison.OrdinalIgnoreCase))
+                    ctrls.SilentButton = ch;
+                else if (text.Equals("Balanced", StringComparison.OrdinalIgnoreCase))
+                    ctrls.BalancedButton = ch;
+                else if (text.Equals("Turbo", StringComparison.OrdinalIgnoreCase))
+                    ctrls.TurboButton = ch;
+            }
+            else if (cls.Contains("Static", StringComparison.OrdinalIgnoreCase))
+            {
+                if (text.StartsWith("Mode:", StringComparison.OrdinalIgnoreCase))
+                    ctrls.ModeLabel = ch;
+                else if (text.StartsWith("Battery Charge Limit:", StringComparison.OrdinalIgnoreCase))
+                    ctrls.BatteryLimitLabel = ch;
+            }
+            else if (text.Equals("sliderBattery", StringComparison.OrdinalIgnoreCase))
+            {
+                ctrls.BatterySlider = ch;
+            }
+
+            return true;
+        }, IntPtr.Zero);
+
+        return ctrls;
+    }
+
+    private static string ParseModeFromLabel(string label)
+    {
+        if (string.IsNullOrWhiteSpace(label)) return "";
+
+        if (label.Contains("Silent", StringComparison.OrdinalIgnoreCase))
+            return "Silent";
+        if (label.Contains("Balanced", StringComparison.OrdinalIgnoreCase))
+            return "Balanced";
+        if (label.Contains("Turbo", StringComparison.OrdinalIgnoreCase))
+            return "Turbo";
+
+        int idx = label.IndexOf(':');
+        return idx >= 0 && idx + 1 < label.Length ? label[(idx + 1)..].Trim() : label.Trim();
+    }
+
+    private static bool TryParseBatteryLimitFromLabel(string label, out int limit)
+    {
+        limit = 0;
+        var m = Regex.Match(label, @"(\d+)\s*%");
+        return m.Success && int.TryParse(m.Groups[1].Value, out limit);
+    }
+
+    private static string GetControlText(IntPtr hWnd)
+    {
+        var sb = new StringBuilder(256);
+        _ = GetWindowText(hWnd, sb, sb.Capacity);
+        return sb.ToString().Trim();
+    }
+
+    private static string GetControlClassName(IntPtr hWnd)
+    {
+        var sb = new StringBuilder(256);
+        _ = GetClassName(hWnd, sb, sb.Capacity);
+        return sb.ToString();
+    }
+
+    private static IntPtr MakeLParam(int low, int high) =>
+        (IntPtr)((high << 16) | (low & 0xFFFF));
 
     private static JsonObject? ReadConfigShared()
     {
@@ -140,8 +344,7 @@ public class GHelperBridgeService
         {
             using var fs = new FileStream(GHelperConfigPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using var sr = new StreamReader(fs, Encoding.UTF8);
-            var json = sr.ReadToEnd();
-            return JsonNode.Parse(json)?.AsObject();
+            return JsonNode.Parse(sr.ReadToEnd())?.AsObject();
         }
         catch
         {
@@ -180,31 +383,40 @@ public class GHelperBridgeService
         }
     }
 
-    private static string? GetProcessExecutablePath(Process proc)
-    {
-        try
-        {
-            var hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, proc.Id);
-            if (hProc != IntPtr.Zero)
-            {
-                try
-                {
-                    var sb = new StringBuilder(1024);
-                    int size = sb.Capacity;
-                    if (QueryFullProcessImageNameW(hProc, 0, sb, ref size))
-                        return sb.ToString();
-                }
-                finally
-                {
-                    CloseHandle(hProc);
-                }
-            }
-        }
-        catch { }
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
-        try { return proc.MainModule?.FileName; }
-        catch { return null; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
     }
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumChildWindows(IntPtr hWndParent, EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetClientRect(IntPtr hWnd, out RECT lpRect);
+
+    [DllImport("user32.dll")]
+    private static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafeFileHandle CreateFileW(
@@ -226,15 +438,6 @@ public class GHelperBridgeService
         int nOutBufferSize,
         out int lpBytesReturned,
         IntPtr lpOverlapped);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, int dwProcessId);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool QueryFullProcessImageNameW(IntPtr hProcess, uint dwFlags, StringBuilder lpExeName, ref int lpdwSize);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool CloseHandle(IntPtr hObject);
 
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hWnd);

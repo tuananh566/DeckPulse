@@ -18,6 +18,22 @@ struct DiskDriveItem: Codable, Identifiable, Equatable {
     var tempC: Double? = nil
 }
 
+struct GpuTelemetryItem: Codable, Identifiable, Equatable {
+    var id: String = ""
+    var name: String = ""
+    var shortName: String = ""
+    var isDiscrete: Bool = false
+    var load: Double = 0
+    var temp: Double = 0
+    var hotSpotTemp: Double? = nil
+    var coreClockMhz: Double = 0
+    var memoryClockMhz: Double = 0
+    var powerWatts: Double = 0
+    var vramUsedGb: Double = 0
+    var vramTotalGb: Double = 0
+    var fanRpm: Int = 0
+}
+
 struct PcTelemetry: Codable {
     var cpuLoad: Double = 0
     var cpuTemp: Double = 0
@@ -36,6 +52,7 @@ struct PcTelemetry: Codable {
     var gpuVramUsedGb: Double = 0
     var gpuVramTotalGb: Double = 0
     var gpuFanRpm: Int = 0
+    var gpus: [GpuTelemetryItem] = []
 
     var ramUsedGb: Double = 0
     var ramAvailableGb: Double = 0
@@ -49,6 +66,8 @@ struct PcTelemetry: Codable {
 
     var batteryPercent: Int = 0
     var isCharging: Bool = false
+    var isPluggedIn: Bool = false
+    var batteryState: String = "discharging"
     var powerWatts: Double = 0
     var batteryHealthPercent: Int? = nil
     var batteryVoltageV: Double? = nil
@@ -75,6 +94,7 @@ struct PcTelemetry: Codable {
         gpuVramUsedGb = try c.decodeIfPresent(Double.self, forKey: .gpuVramUsedGb) ?? 0
         gpuVramTotalGb = try c.decodeIfPresent(Double.self, forKey: .gpuVramTotalGb) ?? 0
         gpuFanRpm = try c.decodeIfPresent(Int.self, forKey: .gpuFanRpm) ?? 0
+        gpus = try c.decodeIfPresent([GpuTelemetryItem].self, forKey: .gpus) ?? []
 
         ramUsedGb = try c.decodeIfPresent(Double.self, forKey: .ramUsedGb) ?? 0
         ramAvailableGb = try c.decodeIfPresent(Double.self, forKey: .ramAvailableGb) ?? 0
@@ -88,6 +108,8 @@ struct PcTelemetry: Codable {
 
         batteryPercent = try c.decodeIfPresent(Int.self, forKey: .batteryPercent) ?? 0
         isCharging = try c.decodeIfPresent(Bool.self, forKey: .isCharging) ?? false
+        isPluggedIn = try c.decodeIfPresent(Bool.self, forKey: .isPluggedIn) ?? false
+        batteryState = try c.decodeIfPresent(String.self, forKey: .batteryState) ?? (isCharging ? "charging" : "discharging")
         powerWatts = try c.decodeIfPresent(Double.self, forKey: .powerWatts) ?? 0
         batteryHealthPercent = try c.decodeIfPresent(Int.self, forKey: .batteryHealthPercent)
         batteryVoltageV = try c.decodeIfPresent(Double.self, forKey: .batteryVoltageV)

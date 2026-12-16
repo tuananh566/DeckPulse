@@ -19,6 +19,23 @@ public class DiskDriveItem
     [JsonPropertyName("tempC")] public double? TempC { get; set; }
 }
 
+public class GpuTelemetryItem
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("shortName")] public string ShortName { get; set; } = "";
+    [JsonPropertyName("isDiscrete")] public bool IsDiscrete { get; set; }
+    [JsonPropertyName("load")] public double Load { get; set; }
+    [JsonPropertyName("temp")] public double Temp { get; set; }
+    [JsonPropertyName("hotSpotTemp")] public double? HotSpotTemp { get; set; }
+    [JsonPropertyName("coreClockMhz")] public double CoreClockMhz { get; set; }
+    [JsonPropertyName("memoryClockMhz")] public double MemoryClockMhz { get; set; }
+    [JsonPropertyName("powerWatts")] public double PowerWatts { get; set; }
+    [JsonPropertyName("vramUsedGb")] public double VramUsedGb { get; set; }
+    [JsonPropertyName("vramTotalGb")] public double VramTotalGb { get; set; }
+    [JsonPropertyName("fanRpm")] public int FanRpm { get; set; }
+}
+
 public class PcTelemetry
 {
     [JsonPropertyName("cpuLoad")] public double CpuLoad { get; set; }
@@ -38,6 +55,7 @@ public class PcTelemetry
     [JsonPropertyName("gpuVramUsedGb")] public double GpuVramUsedGb { get; set; }
     [JsonPropertyName("gpuVramTotalGb")] public double GpuVramTotalGb { get; set; }
     [JsonPropertyName("gpuFanRpm")] public int GpuFanRpm { get; set; }
+    [JsonPropertyName("gpus")] public List<GpuTelemetryItem> Gpus { get; set; } = new();
 
     [JsonPropertyName("ramUsedGb")] public double RamUsedGb { get; set; }
     [JsonPropertyName("ramAvailableGb")] public double RamAvailableGb { get; set; }
@@ -51,6 +69,8 @@ public class PcTelemetry
 
     [JsonPropertyName("batteryPercent")] public int BatteryPercent { get; set; }
     [JsonPropertyName("isCharging")] public bool IsCharging { get; set; }
+    [JsonPropertyName("isPluggedIn")] public bool IsPluggedIn { get; set; }
+    [JsonPropertyName("batteryState")] public string BatteryState { get; set; } = "discharging";
     [JsonPropertyName("powerWatts")] public double PowerWatts { get; set; }
     [JsonPropertyName("batteryHealthPercent")] public int? BatteryHealthPercent { get; set; }
     [JsonPropertyName("batteryVoltageV")] public double? BatteryVoltageV { get; set; }

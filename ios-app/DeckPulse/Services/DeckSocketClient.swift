@@ -38,6 +38,8 @@ final class DeckSocketClient: ObservableObject {
     @Published var cpuTempHistory: [Double] = []
     @Published var gpuLoadHistory: [Double] = []
     @Published var gpuTempHistory: [Double] = []
+    @Published var gpuLoadHistories: [String: [Double]] = [:]
+    @Published var gpuTempHistories: [String: [Double]] = [:]
     @Published var ramPercentHistory: [Double] = []
     @Published var batteryWattsHistory: [Double] = []
 
@@ -178,6 +180,15 @@ final class DeckSocketClient: ObservableObject {
                 appendHistory(&cpuTempHistory, value: msg.pc.cpuTemp)
                 appendHistory(&gpuLoadHistory, value: msg.pc.gpuLoad)
                 appendHistory(&gpuTempHistory, value: msg.pc.gpuTemp)
+                for gpu in msg.pc.gpus {
+                    var loads = gpuLoadHistories[gpu.id] ?? []
+                    appendHistory(&loads, value: gpu.load)
+                    gpuLoadHistories[gpu.id] = loads
+
+                    var temps = gpuTempHistories[gpu.id] ?? []
+                    appendHistory(&temps, value: gpu.temp)
+                    gpuTempHistories[gpu.id] = temps
+                }
                 let ramPct = msg.pc.ramTotalGb > 0 ? (msg.pc.ramUsedGb / msg.pc.ramTotalGb * 100.0) : 0
                 appendHistory(&ramPercentHistory, value: ramPct)
                 appendHistory(&batteryWattsHistory, value: msg.pc.powerWatts)

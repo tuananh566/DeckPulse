@@ -84,19 +84,46 @@ public sealed class HardwareMonitorService : IDisposable
 
         result.SsdMaxTempC = ssdMaxTemp;
 
-        // Battery fallback & remaining time via Windows PowerStatus
+        // Battery state & remaining time strictly from Windows PowerStatus (prevents Charge/Discharge sensor name inversion)
         var ps = Forms.SystemInformation.PowerStatus;
         if (ps.BatteryChargeStatus != Forms.BatteryChargeStatus.NoSystemBattery)
         {
+            bool online = ps.PowerLineStatus == Forms.PowerLineStatus.Online;
+            bool chargingFlag = (ps.BatteryChargeStatus & Forms.BatteryChargeStatus.Charging) != 0;
+
+            result.IsPluggedIn = online;
+            result.IsCharging = online && chargingFlag;
+            result.BatteryState = !online
+                ? "discharging"
+                : (chargingFlag ? "charging" : "plugged_in");
+
             if (result.BatteryPercent == 0)
-            {
                 result.BatteryPercent = (int)Math.Round(ps.BatteryLifePercent * 100);
-                result.IsCharging = ps.PowerLineStatus == Forms.PowerLineStatus.Online;
-            }
-            if (!result.BatteryRemainingMinutes.HasValue && ps.BatteryLifeRemaining > 0)
-            {
+
+            if (!online && !result.BatteryRemainingMinutes.HasValue && ps.BatteryLifeRemaining > 0)
                 result.BatteryRemainingMinutes = ps.BatteryLifeRemaining / 60;
-            }
+        }
+
+        // Order GPUs (discrete first) and sync primary GPU fields for top status bar
+        if (result.Gpus.Count > 0)
+        {
+            result.Gpus = result.Gpus
+                .OrderByDescending(g => g.IsDiscrete)
+                .ThenByDescending(g => g.Load)
+                .ToList();
+
+            var primary = result.Gpus.FirstOrDefault(g => g.IsDiscrete && (g.Load > 0 || g.Temp > 0))
+                          ?? result.Gpus.OrderByDescending(g => g.Load).First();
+
+            result.GpuName = primary.Name;
+            result.GpuLoad = primary.Load;
+            result.GpuTemp = primary.Temp;
+            result.GpuPowerWatts = primary.PowerWatts;
+            result.GpuCoreClockMhz = primary.CoreClockMhz;
+            result.GpuMemoryClockMhz = primary.MemoryClockMhz;
+            result.GpuVramUsedGb = primary.VramUsedGb;
+            result.GpuVramTotalGb = primary.VramTotalGb;
+            result.GpuFanRpm = primary.FanRpm;
         }
 
         // Fixed drives enumeration
@@ -200,7 +227,14 @@ public sealed class HardwareMonitorService : IDisposable
 
     private static void ReadGpu(IHardware hw, PcTelemetry t)
     {
-        double load = 0, temp = 0, power = 0, coreClk = 0, memClk = 0, vramUsed = 0, vramTotal = 0;
+        var name = hw.Name?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(name) || IsVirtualGpu(name))
+            return;
+
+        double? coreLoad = null, d3dLoad = null;
+        double? coreTemp = null, anyTemp = null, hotSpotTemp = null;
+        double? pkgPower = null, corePower = null;
+        double coreClk = 0, memClk = 0, vramUsed = 0, vramTotal = 0, d3dVramUsed = 0;
         int fanRpm = 0;
 
         foreach (var s in hw.Sensors)
@@ -208,44 +242,97 @@ public sealed class HardwareMonitorService : IDisposable
             if (!s.Value.HasValue) continue;
             float val = s.Value.Value;
 
-            if (s.SensorType == SensorType.Load && s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase))
-                load = Math.Round(val, 1);
-            else if (s.SensorType == SensorType.Temperature && s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase))
-                temp = Math.Round(val, 1);
+            if (s.SensorType == SensorType.Load)
+            {
+                if (s.Name.Contains("GPU Core", StringComparison.OrdinalIgnoreCase))
+                    coreLoad = Math.Round(val, 1);
+                else if (s.Name.Equals("D3D 3D", StringComparison.OrdinalIgnoreCase))
+                    d3dLoad = Math.Round(val, 1);
+            }
+            else if (s.SensorType == SensorType.Temperature)
+            {
+                if (s.Name.Contains("Hot Spot", StringComparison.OrdinalIgnoreCase))
+                    hotSpotTemp = Math.Round(val, 1);
+                else if (s.Name.Contains("GPU Core", StringComparison.OrdinalIgnoreCase))
+                    coreTemp = Math.Round(val, 1);
+                else if (val > 0 && val < 130 && !anyTemp.HasValue)
+                    anyTemp = Math.Round(val, 1);
+            }
             else if (s.SensorType == SensorType.Power)
-                power = Math.Round(val, 1);
+            {
+                if (s.Name.Contains("Package", StringComparison.OrdinalIgnoreCase))
+                    pkgPower = Math.Round(val, 1);
+                else if (s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase) && !corePower.HasValue)
+                    corePower = Math.Round(val, 1);
+            }
             else if (s.SensorType == SensorType.Clock)
             {
-                if (s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase))
+                if (s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase) && val > coreClk)
                     coreClk = Math.Round(val, 0);
-                else if (s.Name.Contains("Memory", StringComparison.OrdinalIgnoreCase))
+                else if (s.Name.Contains("Memory", StringComparison.OrdinalIgnoreCase) && val > memClk)
                     memClk = Math.Round(val, 0);
             }
             else if (s.SensorType == SensorType.Fan && val > fanRpm)
+            {
                 fanRpm = (int)Math.Round(val);
+            }
             else if (s.SensorType == SensorType.SmallData)
             {
-                if (s.Name.Contains("Memory Used", StringComparison.OrdinalIgnoreCase))
+                if (s.Name.Contains("GPU Memory Used", StringComparison.OrdinalIgnoreCase))
                     vramUsed = Math.Round(val / 1024d, 2);
-                else if (s.Name.Contains("Memory Total", StringComparison.OrdinalIgnoreCase))
+                else if (s.Name.Contains("GPU Memory Total", StringComparison.OrdinalIgnoreCase))
                     vramTotal = Math.Round(val / 1024d, 2);
+                else if (s.Name.Contains("D3D Dedicated Memory Used", StringComparison.OrdinalIgnoreCase))
+                    d3dVramUsed = Math.Round(val / 1024d, 2);
             }
         }
 
-        // Prefer discrete GPU over integrated Intel when present
-        bool isDiscrete = hw.HardwareType != HardwareType.GpuIntel;
-        if (isDiscrete || string.IsNullOrEmpty(t.GpuName))
+        bool isDiscrete = hw.HardwareType == HardwareType.GpuNvidia ||
+                          (hw.HardwareType == HardwareType.GpuAmd && !name.Contains("Radeon(TM) Graphics", StringComparison.OrdinalIgnoreCase));
+
+        double effectiveLoad = (coreLoad.HasValue && coreLoad.Value > 0) ? coreLoad.Value : (d3dLoad ?? coreLoad ?? 0);
+        double effectiveTemp = coreTemp ?? anyTemp ?? 0;
+        double effectivePower = pkgPower ?? corePower ?? 0;
+        double effectiveVramUsed = vramUsed > 0 ? vramUsed : d3dVramUsed;
+
+        t.Gpus.Add(new GpuTelemetryItem
         {
-            t.GpuName = hw.Name?.Trim() ?? "";
-            t.GpuLoad = load;
-            t.GpuTemp = temp;
-            t.GpuPowerWatts = power;
-            t.GpuCoreClockMhz = coreClk;
-            t.GpuMemoryClockMhz = memClk;
-            t.GpuVramUsedGb = vramUsed;
-            t.GpuVramTotalGb = vramTotal;
-            t.GpuFanRpm = fanRpm;
-        }
+            Id = $"gpu-{t.Gpus.Count}",
+            Name = name,
+            ShortName = MakeShortGpuName(name),
+            IsDiscrete = isDiscrete,
+            Load = effectiveLoad,
+            Temp = effectiveTemp,
+            HotSpotTemp = hotSpotTemp,
+            CoreClockMhz = coreClk,
+            MemoryClockMhz = memClk,
+            PowerWatts = effectivePower,
+            VramUsedGb = effectiveVramUsed,
+            VramTotalGb = vramTotal,
+            FanRpm = fanRpm
+        });
+    }
+
+    private static bool IsVirtualGpu(string name)
+    {
+        string[] virtualKeywords =
+        {
+            "microsoft basic", "virtual", "parsec", "indirect", "displaylink",
+            "iddsample", "meta", "citrix", "vmware", "vnc", "luminon",
+            "spacedesk", "dameware", "mirage", "remote"
+        };
+        return virtualKeywords.Any(k => name.Contains(k, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string MakeShortGpuName(string name)
+    {
+        var s = name
+            .Replace("NVIDIA GeForce ", "", StringComparison.OrdinalIgnoreCase)
+            .Replace(" Laptop GPU", "", StringComparison.OrdinalIgnoreCase)
+            .Replace("(TM)", "", StringComparison.OrdinalIgnoreCase)
+            .Replace(" Graphics", "", StringComparison.OrdinalIgnoreCase)
+            .Trim();
+        return string.IsNullOrWhiteSpace(s) ? name : s;
     }
 
     private static void ReadMemory(IHardware hw, PcTelemetry t)
@@ -273,28 +360,25 @@ public sealed class HardwareMonitorService : IDisposable
     {
         double designedCap = 0;
         double fullChargedCap = 0;
+        double? degradation = null;
 
         foreach (var s in hw.Sensors)
         {
             if (!s.Value.HasValue) continue;
             float val = s.Value.Value;
 
-            if (s.SensorType == SensorType.Level && s.Name.Contains("Charge", StringComparison.OrdinalIgnoreCase))
+            if (s.SensorType == SensorType.Level)
             {
-                t.BatteryPercent = (int)Math.Round(val);
+                if (s.Name.Contains("Charge", StringComparison.OrdinalIgnoreCase))
+                    t.BatteryPercent = (int)Math.Round(val);
+                else if (s.Name.Contains("Degradation", StringComparison.OrdinalIgnoreCase))
+                    degradation = val;
             }
             else if (s.SensorType == SensorType.Power)
             {
-                if (s.Name.Contains("Charge", StringComparison.OrdinalIgnoreCase) && val > 0.1)
-                {
-                    t.IsCharging = true;
-                    t.PowerWatts = Math.Round(val, 1);
-                }
-                else if (s.Name.Contains("Discharge", StringComparison.OrdinalIgnoreCase) && val > 0.1)
-                {
-                    t.IsCharging = false;
-                    t.PowerWatts = Math.Round(val, 1);
-                }
+                double absPower = Math.Round(Math.Abs(val), 1);
+                if (absPower > t.PowerWatts)
+                    t.PowerWatts = absPower;
             }
             else if (s.SensorType == SensorType.Voltage && val > 0.1)
             {
@@ -313,7 +397,11 @@ public sealed class HardwareMonitorService : IDisposable
             }
         }
 
-        if (designedCap > 0 && fullChargedCap > 0)
+        if (degradation.HasValue)
+        {
+            t.BatteryHealthPercent = Math.Clamp((int)Math.Round(100.0 - degradation.Value), 1, 100);
+        }
+        else if (designedCap > 0 && fullChargedCap > 0)
         {
             t.BatteryHealthPercent = Math.Clamp((int)Math.Round(fullChargedCap / designedCap * 100d), 1, 100);
         }

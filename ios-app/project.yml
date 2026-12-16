@@ -42,3 +42,4 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.deckpulse.ios
         PRODUCT_NAME: DeckPulse
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

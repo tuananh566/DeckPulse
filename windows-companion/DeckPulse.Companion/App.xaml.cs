@@ -92,6 +92,16 @@ public partial class App : Application
     {
         try
         {
+            using var stream = System.Reflection.Assembly
+                .GetExecutingAssembly()
+                .GetManifestResourceStream("DeckPulse.Companion.Assets.app.ico");
+            if (stream != null)
+                return new Drawing.Icon(stream, 32, 32);
+        }
+        catch { }
+
+        try
+        {
             using var bmp = new Drawing.Bitmap(32, 32);
             using var g = Drawing.Graphics.FromImage(bmp);
             g.Clear(Drawing.Color.FromArgb(15, 23, 42));

@@ -6,6 +6,21 @@ on:
       - 'ios-app/**'
       - '.github/workflows/build-ios.yml'
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 'Chọn GitHub macOS runner'
+        required: true
+        default: 'macos-26'
+        type: choice
+        options:
+          - macos-26
+          - macos-latest
+          - macos-15
+          - macos-26-intel
+          - macos-15-intel
+
+permissions:
+  contents: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -13,7 +28,7 @@ concurrency:
 
 jobs:
   build-ios:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -51,3 +66,13 @@ jobs:
         with:
           name: DeckPulse-ipa
           path: ios-app/DeckPulse.ipa
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          gh release create "$TAG" ios-app/DeckPulse.ipa \
+            --title "DeckPulse iOS $TAG" \
+            --notes "Bản build tự động cho iPhone 7 Plus (iOS 15.0+). Tải file DeckPulse.ipa và cài qua Sideloadly / AltStore / TrollStore." \
+            --latest

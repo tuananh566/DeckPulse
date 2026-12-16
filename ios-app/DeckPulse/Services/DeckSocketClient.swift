@@ -30,8 +30,11 @@ final class DeckSocketClient: ObservableObject {
     @Published var ghelper = GHelperState()
     @Published var mouse = MouseState()
     @Published var mediaState = MediaStateMessage()
+    @Published var albumArtImage: UIImage? = nil
     @Published var deckConfig = DeckConfigMessage()
     @Published var pairingConfig: PairingConfig?
+
+    var isSeekingMedia: Bool = false
 
     // 60-second rolling telemetry history
     @Published var cpuLoadHistory: [Double] = []
@@ -53,6 +56,11 @@ final class DeckSocketClient: ObservableObject {
     private var mediaSyncDate = Date()
     private var mediaSyncBasePos: Double = 0
     private var mediaTickTimer: Timer?
+    private var lastAlbumArtBase64: String? = nil
+    private var seekProtectionUntil: Date = .distantPast
+    private var lastSeekTargetSec: Double? = nil
+    private var lastAudioSendTimes: [String: Date] = [:]
+    private var audioProtectionUntil: [String: Date] = [:]
 
     private let storageKey = "deckpulse.pairing.v1"
 
@@ -217,10 +225,57 @@ final class DeckSocketClient: ObservableObject {
                 appendHistory(&batteryPowerHistory, value: BatteryPowerSample(watts: signedWatts, state: msg.pc.batteryState))
             }
         case "media_state":
-            if let msg = try? decoder.decode(MediaStateMessage.self, from: data) {
+            if var msg = try? decoder.decode(MediaStateMessage.self, from: data) {
+                let now = Date()
+                let trackChanged = msg.title != mediaState.title ||
+                    msg.artist != mediaState.artist ||
+                    abs(msg.durationSec - mediaState.durationSec) > 1.5
+
+                if trackChanged {
+                    seekProtectionUntil = .distantPast
+                    lastSeekTargetSec = nil
+                    mediaSyncDate = now
+                    mediaSyncBasePos = msg.positionSec
+                } else if isSeekingMedia {
+                    msg.positionSec = mediaState.positionSec
+                } else if now < seekProtectionUntil, let target = lastSeekTargetSec {
+                    if abs(msg.positionSec - target) <= 3.0 {
+                        seekProtectionUntil = .distantPast
+                        lastSeekTargetSec = nil
+                        mediaSyncDate = now
+                        mediaSyncBasePos = msg.positionSec
+                    } else {
+                        let interpolated = msg.isPlaying
+                            ? min(msg.durationSec, max(0, mediaSyncBasePos + now.timeIntervalSince(mediaSyncDate)))
+                            : mediaSyncBasePos
+                        msg.positionSec = interpolated
+                    }
+                } else {
+                    mediaSyncDate = now
+                    mediaSyncBasePos = msg.positionSec
+                }
+
+                if let masterProtect = audioProtectionUntil["master"], now < masterProtect {
+                    msg.masterVolume = mediaState.masterVolume
+                }
+                for idx in msg.sessions.indices {
+                    let target = msg.sessions[idx].id
+                    if let protectUntil = audioProtectionUntil[target], now < protectUntil,
+                       let existing = mediaState.sessions.first(where: { $0.id == target }) {
+                        msg.sessions[idx].volume = existing.volume
+                    }
+                }
+
+                if msg.albumArtBase64 != lastAlbumArtBase64 {
+                    lastAlbumArtBase64 = msg.albumArtBase64
+                    if let b64 = msg.albumArtBase64, !b64.isEmpty, let imgData = Data(base64Encoded: b64) {
+                        albumArtImage = UIImage(data: imgData)
+                    } else {
+                        albumArtImage = nil
+                    }
+                }
+
                 mediaState = msg
-                mediaSyncDate = Date()
-                mediaSyncBasePos = msg.positionSec
             }
         case "deck_config":
             if let msg = try? decoder.decode(DeckConfigMessage.self, from: data) {
@@ -241,6 +296,18 @@ final class DeckSocketClient: ObservableObject {
         ])
     }
 
+    func commitMediaSeek(to seconds: Double) {
+        let clamped = min(max(0, seconds), max(mediaState.durationSec, 1))
+        let now = Date()
+        isSeekingMedia = false
+        mediaState.positionSec = clamped
+        mediaSyncDate = now
+        mediaSyncBasePos = clamped
+        lastSeekTargetSec = clamped
+        seekProtectionUntil = now.addingTimeInterval(2.0)
+        sendMediaControl(command: "seek", value: clamped)
+    }
+
     func sendMediaControl(command: String, value: Double? = nil) {
         if command == "seek", let value {
             mediaSyncDate = Date()
@@ -259,11 +326,39 @@ final class DeckSocketClient: ObservableObject {
         mediaTickTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                guard self.mediaState.isPlaying, self.mediaState.durationSec > 1 else { return }
+                guard !self.isSeekingMedia, self.mediaState.isPlaying, self.mediaState.durationSec > 1 else { return }
                 let advanced = self.mediaSyncBasePos + Date().timeIntervalSince(self.mediaSyncDate)
                 self.mediaState.positionSec = min(self.mediaState.durationSec, max(0, advanced))
             }
         }
+    }
+
+    func beginAudioDrag(target: String) {
+        audioProtectionUntil[target] = Date().addingTimeInterval(10.0)
+    }
+
+    func updateAudioDrag(target: String, volume: Float) {
+        let now = Date()
+        audioProtectionUntil[target] = now.addingTimeInterval(10.0)
+        if let last = lastAudioSendTimes[target], now.timeIntervalSince(last) < 0.10 {
+            return
+        }
+        lastAudioSendTimes[target] = now
+        let clamped = min(max(0, volume), 1)
+        setAudio(target: target, volume: clamped, muted: nil)
+    }
+
+    func commitAudioDrag(target: String, volume: Float) {
+        let now = Date()
+        let clamped = min(max(0, volume), 1)
+        lastAudioSendTimes[target] = now
+        audioProtectionUntil[target] = now.addingTimeInterval(0.75)
+        if target == "master" {
+            mediaState.masterVolume = clamped
+        } else if let idx = mediaState.sessions.firstIndex(where: { $0.id == target }) {
+            mediaState.sessions[idx].volume = clamped
+        }
+        setAudio(target: target, volume: clamped, muted: nil)
     }
 
     func setAudio(target: String, volume: Float? = nil, muted: Bool? = nil) {

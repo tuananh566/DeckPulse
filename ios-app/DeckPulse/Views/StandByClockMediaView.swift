@@ -205,27 +205,13 @@ struct StandByClockMediaView: View {
             }
 
             if client.mediaState.durationSec > 1 {
-                VStack(spacing: 3) {
-                    Slider(
-                        value: Binding(
-                            get: { client.mediaState.positionSec },
-                            set: { val in
-                                client.mediaState.positionSec = val
-                                client.sendMediaControl(command: "seek", value: val)
-                            }
-                        ),
-                        in: 0...max(client.mediaState.durationSec, 1)
-                    )
-                    .accentColor(.cyan)
-
-                    HStack {
-                        Text(formatTime(client.mediaState.positionSec))
-                        Spacer()
-                        Text(formatTime(client.mediaState.durationSec))
-                    }
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
-                    .foregroundColor(.gray)
-                }
+                SmoothSeekSlider(
+                    positionSec: client.mediaState.positionSec,
+                    durationSec: client.mediaState.durationSec,
+                    showTimeLabels: true,
+                    onEditingStarted: { client.isSeekingMedia = true },
+                    onCommitSeek: { client.commitMediaSeek(to: $0) }
+                )
             } else {
                 Spacer(minLength: 0)
             }
@@ -259,17 +245,13 @@ struct StandByClockMediaView: View {
                         .foregroundColor(client.mediaState.masterMuted ? .red : .white)
                 }
 
-                Slider(
-                    value: Binding(
-                        get: { Double(client.mediaState.masterVolume) },
-                        set: { val in
-                            client.mediaState.masterVolume = Float(val)
-                            client.setAudio(target: "master", volume: Float(val), muted: nil)
-                        }
-                    ),
-                    in: 0...1
+                SmoothVolumeSlider(
+                    volume: client.mediaState.masterVolume,
+                    accentColor: .white,
+                    onEditingStarted: { client.beginAudioDrag(target: "master") },
+                    onDragChanged: { client.updateAudioDrag(target: "master", volume: $0) },
+                    onCommitVolume: { client.commitAudioDrag(target: "master", volume: $0) }
                 )
-                .accentColor(.white)
 
                 Button(action: onOpenMixer) {
                     Image(systemName: "slider.horizontal.3")
@@ -293,9 +275,7 @@ struct StandByClockMediaView: View {
 
     @ViewBuilder
     private var albumArtView: some View {
-        if let b64 = client.mediaState.albumArtBase64,
-           let data = Data(base64Encoded: b64),
-           let uiImg = UIImage(data: data) {
+        if let uiImg = client.albumArtImage {
             Image(uiImage: uiImg)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
@@ -307,12 +287,5 @@ struct StandByClockMediaView: View {
                     .foregroundColor(.cyan)
             }
         }
-    }
-
-    private func formatTime(_ seconds: Double) -> String {
-        let total = max(0, Int(seconds))
-        let mins = total / 60
-        let secs = total % 60
-        return String(format: "%d:%02d", mins, secs)
     }
 }

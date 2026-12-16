@@ -9,17 +9,14 @@ struct VolumeMixerSheet: View {
             ScrollView {
                 VStack(spacing: 12) {
                     // Master Volume
-                    mixerRow(
+                    SmoothMixerRow(
                         title: "Âm lượng tổng (Master)",
                         icon: client.mediaState.masterMuted ? "speaker.slash.fill" : "speaker.wave.3.fill",
-                        volume: Binding(
-                            get: { Double(client.mediaState.masterVolume) },
-                            set: { val in
-                                client.mediaState.masterVolume = Float(val)
-                                client.setAudio(target: "master", volume: Float(val), muted: nil)
-                            }
-                        ),
+                        volume: client.mediaState.masterVolume,
                         isMuted: client.mediaState.masterMuted,
+                        onEditingStarted: { client.beginAudioDrag(target: "master") },
+                        onDragChanged: { client.updateAudioDrag(target: "master", volume: $0) },
+                        onCommitVolume: { client.commitAudioDrag(target: "master", volume: $0) },
                         onToggleMute: {
                             let next = !client.mediaState.masterMuted
                             client.mediaState.masterMuted = next
@@ -34,16 +31,14 @@ struct VolumeMixerSheet: View {
                             .padding(.top, 16)
                     } else {
                         ForEach(client.mediaState.sessions) { session in
-                            mixerRow(
+                            SmoothMixerRow(
                                 title: session.name,
                                 icon: session.muted ? "speaker.slash" : "app.badge.fill",
-                                volume: Binding(
-                                    get: { Double(session.volume) },
-                                    set: { val in
-                                        client.setAudio(target: session.id, volume: Float(val), muted: nil)
-                                    }
-                                ),
+                                volume: session.volume,
                                 isMuted: session.muted,
+                                onEditingStarted: { client.beginAudioDrag(target: session.id) },
+                                onDragChanged: { client.updateAudioDrag(target: session.id, volume: $0) },
+                                onCommitVolume: { client.commitAudioDrag(target: session.id, volume: $0) },
                                 onToggleMute: {
                                     client.setAudio(target: session.id, volume: nil, muted: !session.muted)
                                 }
@@ -66,14 +61,26 @@ struct VolumeMixerSheet: View {
         }
         .navigationViewStyle(StackNavigationViewStyle())
     }
+}
 
-    private func mixerRow(
-        title: String,
-        icon: String,
-        volume: Binding<Double>,
-        isMuted: Bool,
-        onToggleMute: @escaping () -> Void
-    ) -> some View {
+private struct SmoothMixerRow: View {
+    let title: String
+    let icon: String
+    let volume: Float
+    let isMuted: Bool
+    let onEditingStarted: () -> Void
+    let onDragChanged: (Float) -> Void
+    let onCommitVolume: (Float) -> Void
+    let onToggleMute: () -> Void
+
+    @State private var isDragging = false
+    @State private var draftVolume: Double = 0
+
+    var body: some View {
+        let displayedVol = isDragging
+            ? min(max(0, draftVolume), 1)
+            : min(max(0, Double(volume)), 1)
+
         HStack(spacing: 12) {
             Button(action: onToggleMute) {
                 Image(systemName: icon)
@@ -91,13 +98,40 @@ struct VolumeMixerSheet: View {
                         .foregroundColor(.white)
                         .lineLimit(1)
                     Spacer()
-                    Text("\(Int(volume.wrappedValue * 100))%")
+                    Text("\(Int(displayedVol * 100))%")
                         .font(.system(size: 12, weight: .medium, design: .monospaced))
                         .foregroundColor(.gray)
                 }
 
-                Slider(value: volume, in: 0...1)
-                    .accentColor(isMuted ? .gray : .cyan)
+                Slider(
+                    value: Binding(
+                        get: { displayedVol },
+                        set: { newVal in
+                            let clamped = min(max(0, newVal), 1)
+                            draftVolume = clamped
+                            if !isDragging {
+                                isDragging = true
+                                onEditingStarted()
+                            }
+                            onDragChanged(Float(clamped))
+                        }
+                    ),
+                    in: 0...1,
+                    onEditingChanged: { editing in
+                        if editing {
+                            if !isDragging {
+                                draftVolume = min(max(0, Double(volume)), 1)
+                                isDragging = true
+                                onEditingStarted()
+                            }
+                        } else {
+                            let finalVal = Float(min(max(0, draftVolume), 1))
+                            isDragging = false
+                            onCommitVolume(finalVal)
+                        }
+                    }
+                )
+                .accentColor(isMuted ? .gray : .cyan)
             }
         }
         .padding(12)

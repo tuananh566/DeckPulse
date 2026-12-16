@@ -242,17 +242,13 @@ struct DashboardView: View {
 
             // Seek bar
             if client.mediaState.durationSec > 1 {
-                Slider(
-                    value: Binding(
-                        get: { client.mediaState.positionSec },
-                        set: { val in
-                            client.mediaState.positionSec = val
-                            client.sendMediaControl(command: "seek", value: val)
-                        }
-                    ),
-                    in: 0...max(client.mediaState.durationSec, 1)
+                SmoothSeekSlider(
+                    positionSec: client.mediaState.positionSec,
+                    durationSec: client.mediaState.durationSec,
+                    showTimeLabels: false,
+                    onEditingStarted: { client.isSeekingMedia = true },
+                    onCommitSeek: { client.commitMediaSeek(to: $0) }
                 )
-                .accentColor(.cyan)
             }
 
             // Transport controls
@@ -285,17 +281,13 @@ struct DashboardView: View {
                         .foregroundColor(client.mediaState.masterMuted ? .red : .white)
                 }
 
-                Slider(
-                    value: Binding(
-                        get: { Double(client.mediaState.masterVolume) },
-                        set: { val in
-                            client.mediaState.masterVolume = Float(val)
-                            client.setAudio(target: "master", volume: Float(val), muted: nil)
-                        }
-                    ),
-                    in: 0...1
+                SmoothVolumeSlider(
+                    volume: client.mediaState.masterVolume,
+                    accentColor: .white,
+                    onEditingStarted: { client.beginAudioDrag(target: "master") },
+                    onDragChanged: { client.updateAudioDrag(target: "master", volume: $0) },
+                    onCommitVolume: { client.commitAudioDrag(target: "master", volume: $0) }
                 )
-                .accentColor(.white)
 
                 Button(action: { showMixerSheet = true }) {
                     Image(systemName: "slider.horizontal.3")
@@ -314,9 +306,7 @@ struct DashboardView: View {
 
     @ViewBuilder
     private var albumArtView: some View {
-        if let b64 = client.mediaState.albumArtBase64,
-           let data = Data(base64Encoded: b64),
-           let uiImg = UIImage(data: data) {
+        if let uiImg = client.albumArtImage {
             Image(uiImage: uiImg)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
@@ -672,9 +662,10 @@ private struct DeckTileButton: View {
             }
         }) {
             let baseColor = Color(hex: button.colorHex)
-            let hasAppIcon = appIconImage != nil
+            let uiImg = DeckIconCache.image(forBase64: button.iconImageBase64)
+            let hasAppIcon = uiImg != nil
             VStack(spacing: 5) {
-                if let uiImg = appIconImage {
+                if let uiImg {
                     Image(uiImage: uiImg)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
@@ -712,14 +703,5 @@ private struct DeckTileButton: View {
             .scaleEffect(isPressed ? 0.93 : 1.0)
         }
         .buttonStyle(PlainButtonStyle())
-    }
-
-    private var appIconImage: UIImage? {
-        guard let b64 = button.iconImageBase64,
-              !b64.isEmpty,
-              let data = Data(base64Encoded: b64) else {
-            return nil
-        }
-        return UIImage(data: data)
     }
 }

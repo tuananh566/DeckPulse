@@ -10,7 +10,7 @@ on:
       runner:
         description: 'Chọn GitHub macOS runner'
         required: true
-        default: 'macos-15'
+        default: 'macos-latest'
         type: choice
         options:
           - macos-26
@@ -24,7 +24,7 @@ permissions:
 
 jobs:
   build-ios:
-    runs-on: ${{ inputs.runner || 'macos-15' }}
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

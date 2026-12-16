@@ -2,6 +2,8 @@
 **/bin/
 **/obj/
 **/.vs/
+windows-companion/publish/
+windows-companion/publish-new/
 *.user
 
 # iOS / XcodeGen generated artifacts

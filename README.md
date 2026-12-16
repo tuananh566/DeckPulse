@@ -31,10 +31,11 @@
 cd windows-companion\DeckPulse.Companion
 dotnet run
 ```
-Hoặc build thành 1 file `.exe` duy nhất:
+Hoặc build thành 1 file `.exe` duy nhất (đã gắn UAC manifest tự động yêu cầu quyền Administrator để đọc đầy đủ cảm biến nhiệt độ CPU/GPU và gửi phím tắt/Smart Focus tới ứng dụng quyền Admin):
 ```powershell
-dotnet publish -c Release -r win-x64 --self-contained false
+dotnet publish -c Release -r win-x64 --self-contained false -o ..\publish
 ```
+File chạy nằm tại `windows-companion\publish\DeckPulse.Companion.exe`.
 
 ### 2. Build file `.ipa` cho iPhone 7 Plus từ Windows
 1. Push repo này lên GitHub.

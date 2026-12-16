@@ -2,19 +2,59 @@ using System.Text.Json.Serialization;
 
 namespace DeckPulse.Companion.Models;
 
+public class ProcessUsageItem
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("cpuPercent")] public double CpuPercent { get; set; }
+    [JsonPropertyName("ramMb")] public double RamMb { get; set; }
+}
+
+public class DiskDriveItem
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("label")] public string Label { get; set; } = "";
+    [JsonPropertyName("usedGb")] public double UsedGb { get; set; }
+    [JsonPropertyName("freeGb")] public double FreeGb { get; set; }
+    [JsonPropertyName("totalGb")] public double TotalGb { get; set; }
+    [JsonPropertyName("tempC")] public double? TempC { get; set; }
+}
+
 public class PcTelemetry
 {
     [JsonPropertyName("cpuLoad")] public double CpuLoad { get; set; }
     [JsonPropertyName("cpuTemp")] public double CpuTemp { get; set; }
+    [JsonPropertyName("cpuName")] public string CpuName { get; set; } = "";
+    [JsonPropertyName("cpuClockGhz")] public double CpuClockGhz { get; set; }
+    [JsonPropertyName("cpuPowerWatts")] public double CpuPowerWatts { get; set; }
+    [JsonPropertyName("cpuCoreLoads")] public List<double> CpuCoreLoads { get; set; } = new();
+    [JsonPropertyName("topCpuProcesses")] public List<ProcessUsageItem> TopCpuProcesses { get; set; } = new();
+
     [JsonPropertyName("gpuLoad")] public double GpuLoad { get; set; }
     [JsonPropertyName("gpuTemp")] public double GpuTemp { get; set; }
+    [JsonPropertyName("gpuName")] public string GpuName { get; set; } = "";
+    [JsonPropertyName("gpuCoreClockMhz")] public double GpuCoreClockMhz { get; set; }
+    [JsonPropertyName("gpuMemoryClockMhz")] public double GpuMemoryClockMhz { get; set; }
+    [JsonPropertyName("gpuPowerWatts")] public double GpuPowerWatts { get; set; }
+    [JsonPropertyName("gpuVramUsedGb")] public double GpuVramUsedGb { get; set; }
+    [JsonPropertyName("gpuVramTotalGb")] public double GpuVramTotalGb { get; set; }
+    [JsonPropertyName("gpuFanRpm")] public int GpuFanRpm { get; set; }
+
     [JsonPropertyName("ramUsedGb")] public double RamUsedGb { get; set; }
+    [JsonPropertyName("ramAvailableGb")] public double RamAvailableGb { get; set; }
     [JsonPropertyName("ramTotalGb")] public double RamTotalGb { get; set; }
+    [JsonPropertyName("topRamProcesses")] public List<ProcessUsageItem> TopRamProcesses { get; set; } = new();
+
     [JsonPropertyName("diskFreeGb")] public double DiskFreeGb { get; set; }
     [JsonPropertyName("diskTotalGb")] public double DiskTotalGb { get; set; }
+    [JsonPropertyName("ssdMaxTempC")] public double? SsdMaxTempC { get; set; }
+    [JsonPropertyName("drives")] public List<DiskDriveItem> Drives { get; set; } = new();
+
     [JsonPropertyName("batteryPercent")] public int BatteryPercent { get; set; }
     [JsonPropertyName("isCharging")] public bool IsCharging { get; set; }
     [JsonPropertyName("powerWatts")] public double PowerWatts { get; set; }
+    [JsonPropertyName("batteryHealthPercent")] public int? BatteryHealthPercent { get; set; }
+    [JsonPropertyName("batteryVoltageV")] public double? BatteryVoltageV { get; set; }
+    [JsonPropertyName("batteryRemainingMinutes")] public int? BatteryRemainingMinutes { get; set; }
 }
 
 public class GHelperState

@@ -33,6 +33,14 @@ final class DeckSocketClient: ObservableObject {
     @Published var deckConfig = DeckConfigMessage()
     @Published var pairingConfig: PairingConfig?
 
+    // 60-second rolling telemetry history
+    @Published var cpuLoadHistory: [Double] = []
+    @Published var cpuTempHistory: [Double] = []
+    @Published var gpuLoadHistory: [Double] = []
+    @Published var gpuTempHistory: [Double] = []
+    @Published var ramPercentHistory: [Double] = []
+    @Published var batteryWattsHistory: [Double] = []
+
     private var webSocketTask: URLSessionWebSocketTask?
     private var urlSession: URLSession?
     private var reconnectTask: Task<Void, Never>?
@@ -165,6 +173,14 @@ final class DeckSocketClient: ObservableObject {
                 pcTelemetry = msg.pc
                 ghelper = msg.ghelper
                 mouse = msg.mouse
+
+                appendHistory(&cpuLoadHistory, value: msg.pc.cpuLoad)
+                appendHistory(&cpuTempHistory, value: msg.pc.cpuTemp)
+                appendHistory(&gpuLoadHistory, value: msg.pc.gpuLoad)
+                appendHistory(&gpuTempHistory, value: msg.pc.gpuTemp)
+                let ramPct = msg.pc.ramTotalGb > 0 ? (msg.pc.ramUsedGb / msg.pc.ramTotalGb * 100.0) : 0
+                appendHistory(&ramPercentHistory, value: ramPct)
+                appendHistory(&batteryWattsHistory, value: msg.pc.powerWatts)
             }
         case "media_state":
             if let msg = try? decoder.decode(MediaStateMessage.self, from: data) {
@@ -220,6 +236,20 @@ final class DeckSocketClient: ObservableObject {
         if let stage { dict["dpiStage"] = stage }
         if let dpi { dict["dpi"] = dpi }
         sendJson(dict)
+    }
+
+    func sendSystemAction(command: String) {
+        sendJson([
+            "type": "system_action",
+            "command": command
+        ])
+    }
+
+    private func appendHistory(_ array: inout [Double], value: Double) {
+        array.append(value)
+        if array.count > 60 {
+            array.removeFirst(array.count - 60)
+        }
     }
 
     private func sendJson(_ dict: [String: Any]) {

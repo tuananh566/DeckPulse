@@ -221,6 +221,13 @@ public sealed class WebSocketServerService : IAsyncDisposable
                     await BroadcastAsync(BuildTelemetryJson());
                     break;
                 }
+                case "system_action":
+                {
+                    var cmd = node?["command"]?.GetValue<string>() ?? "";
+                    if (!string.IsNullOrWhiteSpace(cmd))
+                        _executor.ExecuteSystemCommand(cmd);
+                    break;
+                }
             }
         }
         catch { }

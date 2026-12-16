@@ -8,19 +8,32 @@ struct DashboardView: View {
     @State private var hardwareTab: Int = 0 // 0 = G-Helper, 1 = ATK Mouse
     @State private var showPairingSheet = false
     @State private var showMixerSheet = false
+    @State private var activeDetail: StatusDetailKind? = nil
 
     var body: some View {
-        VStack(spacing: 8) {
-            topStatusBar
-            HStack(spacing: 10) {
-                leftSidebar
-                    .frame(width: 245)
-                rightDeckArea
+        ZStack {
+            VStack(spacing: 8) {
+                topStatusBar
+                HStack(spacing: 10) {
+                    leftSidebar
+                        .frame(width: 245)
+                    rightDeckArea
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(Color(hex: "#090D16").ignoresSafeArea())
+
+            if let detail = activeDetail {
+                StatusDetailPopup(kind: detail) {
+                    withAnimation(.easeIn(duration: 0.14)) {
+                        activeDetail = nil
+                    }
+                }
+                .environmentObject(client)
+                .transition(.opacity)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(Color(hex: "#090D16").ignoresSafeArea())
         .onAppear {
             if client.pairingConfig == nil {
                 showPairingSheet = true
@@ -63,30 +76,35 @@ struct DashboardView: View {
             Spacer()
 
             statusPill(
+                kind: .cpu,
                 icon: "cpu",
                 title: "CPU",
                 value: "\(Int(client.pcTelemetry.cpuLoad))% · \(Int(client.pcTelemetry.cpuTemp))°",
                 accent: .cyan
             )
             statusPill(
+                kind: .gpu,
                 icon: "rectangle.3.group",
                 title: "GPU",
                 value: "\(Int(client.pcTelemetry.gpuLoad))% · \(Int(client.pcTelemetry.gpuTemp))°",
                 accent: .purple
             )
             statusPill(
+                kind: .ram,
                 icon: "memorychip",
                 title: "RAM",
                 value: String(format: "%.1f/%.0fG", client.pcTelemetry.ramUsedGb, client.pcTelemetry.ramTotalGb),
                 accent: .green
             )
             statusPill(
+                kind: .disk,
                 icon: "internaldrive",
                 title: "Disk",
                 value: String(format: "%.0fG free", client.pcTelemetry.diskFreeGb),
                 accent: .blue
             )
             statusPill(
+                kind: .battery,
                 icon: client.pcTelemetry.isCharging ? "battery.100.bolt" : "battery.75",
                 title: "Pin",
                 value: client.pcTelemetry.powerWatts > 0
@@ -98,23 +116,34 @@ struct DashboardView: View {
         .frame(height: 32)
     }
 
-    private func statusPill(icon: String, title: String, value: String, accent: Color) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: icon)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(accent)
-            Text(title)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundColor(.gray)
-            Text(value)
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .foregroundColor(.white)
-                .lineLimit(1)
+    private func statusPill(kind: StatusDetailKind, icon: String, title: String, value: String, accent: Color) -> some View {
+        Button(action: {
+            withAnimation(.easeOut(duration: 0.16)) {
+                activeDetail = kind
+            }
+        }) {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(accent)
+                Text(title)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundColor(.gray)
+                Text(value)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(Color(hex: "#141B2D"))
+            .cornerRadius(7)
+            .overlay(
+                RoundedRectangle(cornerRadius: 7)
+                    .stroke(activeDetail == kind ? accent.opacity(0.8) : Color.white.opacity(0.06), lineWidth: 1)
+            )
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(Color(hex: "#141B2D"))
-        .cornerRadius(7)
+        .buttonStyle(PlainButtonStyle())
     }
 
     // MARK: - Left Sidebar (Media + G-Helper / ATK Mouse)

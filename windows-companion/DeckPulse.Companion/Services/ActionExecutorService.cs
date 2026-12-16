@@ -146,7 +146,7 @@ public class ActionExecutorService
         }
     }
 
-    private void ExecuteSystemCommand(string command)
+    public void ExecuteSystemCommand(string command)
     {
         switch (command.ToLowerInvariant())
         {
@@ -164,6 +164,9 @@ public class ActionExecutorService
                 break;
             case "focus_ghelper":
                 _ghelper.FocusGHelperWindow();
+                break;
+            case "open_taskmgr":
+                LaunchOrFocusApp("taskmgr.exe");
                 break;
         }
     }

@@ -30,15 +30,40 @@ Server response:
   "pc": {
     "cpuLoad": 24.5,
     "cpuTemp": 61.0,
+    "cpuName": "AMD Ryzen 7 7735HS",
+    "cpuClockGhz": 3.82,
+    "cpuPowerWatts": 22.4,
+    "cpuCoreLoads": [18.0, 32.0, 12.0, 45.0],
+    "topCpuProcesses": [
+      { "name": "chrome", "cpuPercent": 11.2, "ramMb": 1420 }
+    ],
     "gpuLoad": 12.0,
     "gpuTemp": 52.0,
+    "gpuName": "NVIDIA GeForce RTX 4060",
+    "gpuCoreClockMhz": 1650,
+    "gpuMemoryClockMhz": 7000,
+    "gpuPowerWatts": 18.5,
+    "gpuVramUsedGb": 1.8,
+    "gpuVramTotalGb": 8.0,
+    "gpuFanRpm": 1800,
     "ramUsedGb": 11.4,
+    "ramAvailableGb": 4.6,
     "ramTotalGb": 16.0,
+    "topRamProcesses": [
+      { "name": "chrome", "cpuPercent": 11.2, "ramMb": 1420 }
+    ],
     "diskFreeGb": 142.5,
     "diskTotalGb": 512.0,
+    "ssdMaxTempC": 41.0,
+    "drives": [
+      { "name": "C:\\", "label": "Windows", "usedGb": 369.5, "freeGb": 142.5, "totalGb": 512.0, "tempC": 41.0 }
+    ],
     "batteryPercent": 80,
     "isCharging": false,
-    "powerWatts": 14.2
+    "powerWatts": 14.2,
+    "batteryHealthPercent": 93,
+    "batteryVoltageV": 15.8,
+    "batteryRemainingMinutes": 215
   },
   "ghelper": {
     "running": true,
@@ -115,3 +140,4 @@ Server response:
 - `audio_set`: `{ "type": "audio_set", "target": "master" | "<sessionId>", "volume": 0.75, "muted": false }`
 - `ghelper_set`: `{ "type": "ghelper_set", "performanceMode": "Silent" | "Balanced" | "Turbo", "chargeLimit": 80 }`
 - `mouse_set`: `{ "type": "mouse_set", "dpiStage": 2, "dpi": 1600 }`
+- `system_action`: `{ "type": "system_action", "command": "open_taskmgr" | "lock" | "mute_mic" }`

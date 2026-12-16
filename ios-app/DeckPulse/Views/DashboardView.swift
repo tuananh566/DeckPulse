@@ -56,13 +56,8 @@ struct DashboardView: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: powerSaver.isStandByMode)
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    powerSaver.registerUserActivity()
-                }
-        )
         .onAppear {
+            powerSaver.attachWindowTouchMonitor()
             if client.pairingConfig == nil {
                 showPairingSheet = true
             }
@@ -110,11 +105,11 @@ struct DashboardView: View {
                     powerSaver.enterStandBy(manual: true)
                 }
             }) {
-                Image(systemName: "clock.fill")
-                    .font(.system(size: 11, weight: .semibold))
+                Text("StandBy")
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundColor(.cyan)
                     .padding(.vertical, 5)
-                    .frame(width: 48)
+                    .frame(width: 115)
                     .background(Color(hex: "#1E293B"))
                     .cornerRadius(8)
                     .overlay(
@@ -335,20 +330,39 @@ struct DashboardView: View {
     }
 
     private var hardwareControlCard: some View {
-        VStack(spacing: 8) {
-            Picker("Hardware", selection: $hardwareTab) {
-                Text("G-Helper").tag(0)
-                Text("ATK Mouse").tag(1)
-            }
-            .pickerStyle(SegmentedPickerStyle())
-
-            if hardwareTab == 0 {
+        VStack(spacing: 6) {
+            TabView(selection: $hardwareTab) {
                 ghelperSection
-            } else {
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .tag(0)
                 atkMouseSection
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .tag(1)
             }
+            .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
 
-            Spacer(minLength: 0)
+            HStack(spacing: 6) {
+                ForEach(0..<2, id: \.self) { idx in
+                    let active = idx == hardwareTab
+                    Button(action: {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            hardwareTab = idx
+                        }
+                    }) {
+                        if active {
+                            Capsule()
+                                .fill(Color.cyan)
+                                .frame(width: 16, height: 5)
+                        } else {
+                            Circle()
+                                .fill(Color.white.opacity(0.28))
+                                .frame(width: 5, height: 5)
+                        }
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+            }
+            .frame(height: 10)
         }
         .padding(10)
         .background(Color(hex: "#141B2D"))
@@ -385,7 +399,9 @@ struct DashboardView: View {
                             .padding(.vertical, 6)
                             .background(active ? Color.cyan : Color(hex: "#1E293B"))
                             .cornerRadius(7)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(PlainButtonStyle())
                 }
             }
 
@@ -407,7 +423,9 @@ struct DashboardView: View {
                             .padding(.vertical, 6)
                             .background(active ? Color.green : Color(hex: "#1E293B"))
                             .cornerRadius(7)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(PlainButtonStyle())
                 }
             }
         }
@@ -469,7 +487,9 @@ struct DashboardView: View {
                             .padding(.vertical, 6)
                             .background(active ? Color.orange : Color(hex: "#1E293B"))
                             .cornerRadius(7)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(PlainButtonStyle())
                 }
             }
         }

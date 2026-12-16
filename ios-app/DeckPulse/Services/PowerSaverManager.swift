@@ -1,6 +1,23 @@
 import Combine
 import Foundation
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
+
+private final class TouchActivityRecognizer: UIGestureRecognizer {
+    var onTouch: (() -> Void)?
+
+    override init(target: Any?, action: Selector?) {
+        super.init(target: target, action: action)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        onTouch?()
+        state = .failed
+    }
+}
 
 @MainActor
 final class PowerSaverManager: ObservableObject {
@@ -40,6 +57,8 @@ final class PowerSaverManager: ObservableObject {
     private var savedBrightness: CGFloat?
     private var idleTimer: Timer?
     private var observers: [NSObjectProtocol] = []
+    private weak var attachedWindow: UIWindow?
+    private weak var touchRecognizer: TouchActivityRecognizer?
 
     init() {
         self.autoDimEnabled = UserDefaults.standard.object(forKey: autoDimKey) as? Bool ?? true
@@ -60,6 +79,27 @@ final class PowerSaverManager: ObservableObject {
         if isDimmed {
             restoreBrightness()
         }
+    }
+
+    func attachWindowTouchMonitor() {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let window = scenes.flatMap { $0.windows }.first(where: { $0.isKeyWindow })
+            ?? scenes.first?.windows.first
+        guard let window, window !== attachedWindow else { return }
+
+        if let existing = touchRecognizer {
+            existing.view?.removeGestureRecognizer(existing)
+        }
+
+        let recognizer = TouchActivityRecognizer(target: nil, action: nil)
+        recognizer.onTouch = { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.registerUserActivity()
+            }
+        }
+        window.addGestureRecognizer(recognizer)
+        attachedWindow = window
+        touchRecognizer = recognizer
     }
 
     func enterStandBy(manual: Bool = true) {
@@ -130,6 +170,7 @@ final class PowerSaverManager: ObservableObject {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
+                self?.attachWindowTouchMonitor()
                 self?.registerUserActivity()
             }
         }

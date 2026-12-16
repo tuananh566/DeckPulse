@@ -48,6 +48,7 @@ final class DeckSocketClient: ObservableObject {
     private var reconnectTask: Task<Void, Never>?
     private var hostTryIndex = 0
     private var shouldRun = false
+    private var isEcoMode = false
 
     private let storageKey = "deckpulse.pairing.v1"
 
@@ -165,6 +166,9 @@ final class DeckSocketClient: ObservableObject {
             if let res = try? decoder.decode(AuthResultMessage.self, from: data) {
                 if res.ok {
                     status = .connected(res.pcName ?? pairingConfig?.pcName ?? "Windows PC")
+                    if isEcoMode {
+                        sendJson(["type": "power_mode", "mode": "eco"])
+                    }
                 } else {
                     shouldRun = false
                     status = .error(res.error ?? "Sai Token")
@@ -263,6 +267,14 @@ final class DeckSocketClient: ObservableObject {
         sendJson([
             "type": "system_action",
             "command": command
+        ])
+    }
+
+    func setPowerMode(eco: Bool) {
+        isEcoMode = eco
+        sendJson([
+            "type": "power_mode",
+            "mode": eco ? "eco" : "normal"
         ])
     }
 

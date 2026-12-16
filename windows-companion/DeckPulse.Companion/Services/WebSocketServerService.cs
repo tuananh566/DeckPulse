@@ -19,6 +19,7 @@ public sealed class WebSocketServerService : IAsyncDisposable
         public Guid Id { get; init; }
         public WebSocket Socket { get; init; } = null!;
         public string DeviceName { get; set; } = "iPhone";
+        public bool IsEcoMode { get; set; }
         public SemaphoreSlim SendLock { get; } = new(1, 1);
     }
 
@@ -151,7 +152,7 @@ public sealed class WebSocketServerService : IAsyncDisposable
             {
                 var msgText = await ReceiveMessageTextAsync(ws, _cts!.Token);
                 if (msgText == null) break;
-                await HandleCommandAsync(msgText);
+                await HandleCommandAsync(client, msgText);
             }
         }
         catch
@@ -168,7 +169,7 @@ public sealed class WebSocketServerService : IAsyncDisposable
         }
     }
 
-    private async Task HandleCommandAsync(string json)
+    private async Task HandleCommandAsync(AuthenticatedClient sender, string json)
     {
         try
         {
@@ -228,6 +229,19 @@ public sealed class WebSocketServerService : IAsyncDisposable
                         _executor.ExecuteSystemCommand(cmd);
                     break;
                 }
+                case "power_mode":
+                {
+                    var mode = node?["mode"]?.GetValue<string>() ?? "normal";
+                    bool eco = string.Equals(mode, "eco", StringComparison.OrdinalIgnoreCase);
+                    bool wasEco = sender.IsEcoMode;
+                    sender.IsEcoMode = eco;
+                    if (wasEco && !eco)
+                    {
+                        await SendToClientAsync(sender, BuildTelemetryJson());
+                        await SendToClientAsync(sender, await BuildMediaJsonAsync());
+                    }
+                    break;
+                }
             }
         }
         catch { }
@@ -235,17 +249,51 @@ public sealed class WebSocketServerService : IAsyncDisposable
 
     private async Task BroadcastLoopAsync(CancellationToken ct)
     {
+        long tick = 0;
+        string lastMediaHash = "";
+
         while (!ct.IsCancellationRequested)
         {
             try
             {
                 await Task.Delay(1000, ct);
-                if (_clients.IsEmpty) continue;
+                tick++;
 
-                var telemetryJson = BuildTelemetryJson();
-                var mediaJson = await BuildMediaJsonAsync();
-                await BroadcastAsync(telemetryJson);
-                await BroadcastAsync(mediaJson);
+                var clients = _clients.Values.ToList();
+                if (clients.Count == 0) continue;
+
+                var normalClients = clients.Where(c => !c.IsEcoMode).ToList();
+                var ecoClients = clients.Where(c => c.IsEcoMode).ToList();
+
+                if (normalClients.Count > 0)
+                {
+                    var telemetryJson = BuildTelemetryJson();
+                    await Task.WhenAll(normalClients.Select(c => SendToClientAsync(c, telemetryJson)));
+                }
+
+                var mediaState = await _media.GetStateAsync();
+                string mediaHash = $"{mediaState.Title}|{mediaState.Artist}|{mediaState.IsPlaying}|{Math.Round(mediaState.MasterVolume, 2)}|{mediaState.MasterMuted}|{mediaState.Sessions.Count}";
+                bool mediaChanged = !string.Equals(mediaHash, lastMediaHash, StringComparison.Ordinal);
+                lastMediaHash = mediaHash;
+
+                string? mediaJson = null;
+                if (normalClients.Count > 0)
+                {
+                    mediaJson = JsonSerializer.Serialize(mediaState, JsonOptions);
+                    await Task.WhenAll(normalClients.Select(c => SendToClientAsync(c, mediaJson)));
+                }
+
+                if (ecoClients.Count > 0)
+                {
+                    bool shouldSendEcoMedia = mediaChanged ||
+                                              (mediaState.IsPlaying && tick % 4 == 0) ||
+                                              (tick % 10 == 0);
+                    if (shouldSendEcoMedia)
+                    {
+                        mediaJson ??= JsonSerializer.Serialize(mediaState, JsonOptions);
+                        await Task.WhenAll(ecoClients.Select(c => SendToClientAsync(c, mediaJson)));
+                    }
+                }
             }
             catch (OperationCanceledException)
             {

@@ -146,3 +146,4 @@ Server response:
 - `ghelper_set`: `{ "type": "ghelper_set", "performanceMode": "Silent" | "Balanced" | "Turbo", "chargeLimit": 80 }`
 - `mouse_set`: `{ "type": "mouse_set", "dpiStage": 2, "dpi": 1600 }`
 - `system_action`: `{ "type": "system_action", "command": "open_taskmgr" | "lock" | "mute_mic" }`
+- `power_mode`: `{ "type": "power_mode", "mode": "normal" | "eco" }`

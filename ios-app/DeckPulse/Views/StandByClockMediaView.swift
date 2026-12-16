@@ -1,0 +1,311 @@
+import SwiftUI
+import UIKit
+
+struct StandByClockMediaView: View {
+    @EnvironmentObject var client: DeckSocketClient
+    @ObservedObject var powerSaver: PowerSaverManager
+    let onOpenMixer: () -> Void
+
+    private static let hourMinuteFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "vi_VN")
+        f.dateFormat = "HH:mm"
+        return f
+    }()
+
+    private static let secondFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "vi_VN")
+        f.dateFormat = "ss"
+        return f
+    }()
+
+    private static let dateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "vi_VN")
+        f.dateFormat = "EEEE, dd/MM/yyyy"
+        return f
+    }()
+
+    var body: some View {
+        HStack(spacing: 14) {
+            leftClockColumn
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            rightMediaColumn
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(Color(hex: "#060911").ignoresSafeArea())
+    }
+
+    // MARK: - Left Column: Large StandBy Clock + Eco Controls
+
+    private var leftClockColumn: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(client.status.isConnected ? Color.green : Color.orange)
+                    .frame(width: 7, height: 7)
+                Text(client.status.label)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(.white.opacity(0.85))
+                    .lineLimit(1)
+
+                HStack(spacing: 3) {
+                    Image(systemName: "leaf.fill")
+                        .font(.system(size: 9))
+                    Text("Eco")
+                        .font(.system(size: 10, weight: .bold))
+                }
+                .foregroundColor(.green)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(Color.green.opacity(0.15))
+                .cornerRadius(6)
+
+                Spacer()
+            }
+
+            Spacer()
+
+            TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                let now = context.date
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(Self.hourMinuteFormatter.string(from: now))
+                            .font(.system(size: 74, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+
+                        Text(":\(Self.secondFormatter.string(from: now))")
+                            .font(.system(size: 24, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundColor(.cyan.opacity(0.9))
+                    }
+
+                    Text(Self.dateFormatter.string(from: now).capitalized)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(.gray)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer()
+
+            HStack(spacing: 8) {
+                Button(action: { powerSaver.autoDimEnabled.toggle() }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: powerSaver.autoDimEnabled ? "sun.min.fill" : "sun.max.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                        Text(powerSaver.autoDimEnabled ? "Auto-Dim 45s" : "Tắt Auto-Dim")
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundColor(powerSaver.autoDimEnabled ? .cyan : .gray)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 6)
+                    .background(Color(hex: "#111827"))
+                    .cornerRadius(8)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(powerSaver.autoDimEnabled ? Color.cyan.opacity(0.35) : Color.white.opacity(0.08), lineWidth: 1)
+                    )
+                }
+                .buttonStyle(PlainButtonStyle())
+
+                Button(action: { powerSaver.autoStandByEnabled.toggle() }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.system(size: 10, weight: .semibold))
+                        Text(powerSaver.autoStandByEnabled ? "Tự chờ 60s" : "Chờ thủ công")
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundColor(powerSaver.autoStandByEnabled ? .green : .gray)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 6)
+                    .background(Color(hex: "#111827"))
+                    .cornerRadius(8)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(powerSaver.autoStandByEnabled ? Color.green.opacity(0.35) : Color.white.opacity(0.08), lineWidth: 1)
+                    )
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
+        }
+        .padding(14)
+        .background(Color(hex: "#0D1322"))
+        .cornerRadius(16)
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(Color.white.opacity(0.06), lineWidth: 1)
+        )
+    }
+
+    // MARK: - Right Column: Full Media Player + Return Button
+
+    private var rightMediaColumn: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Text("Đang phát trên PC")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.gray)
+
+                Spacer()
+
+                Button(action: {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        powerSaver.exitStandBy()
+                    }
+                }) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "square.grid.2x2.fill")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("Stream Deck")
+                            .font(.system(size: 11, weight: .bold))
+                    }
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.cyan)
+                    .cornerRadius(8)
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
+
+            HStack(spacing: 14) {
+                albumArtView
+                    .frame(width: 96, height: 96)
+                    .cornerRadius(14)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14)
+                            .stroke(Color.white.opacity(0.14), lineWidth: 1)
+                    )
+
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(client.mediaState.title.isEmpty ? "Chưa có nhạc đang phát" : client.mediaState.title)
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundColor(.white)
+                        .lineLimit(2)
+
+                    Text(client.mediaState.artist.isEmpty ? "Windows Media" : client.mediaState.artist)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.gray)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+
+            if client.mediaState.durationSec > 1 {
+                VStack(spacing: 4) {
+                    Slider(
+                        value: Binding(
+                            get: { client.mediaState.positionSec },
+                            set: { val in
+                                client.mediaState.positionSec = val
+                                client.sendMediaControl(command: "seek", value: val)
+                            }
+                        ),
+                        in: 0...max(client.mediaState.durationSec, 1)
+                    )
+                    .accentColor(.cyan)
+
+                    HStack {
+                        Text(formatTime(client.mediaState.positionSec))
+                        Spacer()
+                        Text(formatTime(client.mediaState.durationSec))
+                    }
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .foregroundColor(.gray)
+                }
+            } else {
+                Spacer(minLength: 0)
+            }
+
+            HStack(spacing: 34) {
+                Button(action: { client.sendMediaControl(command: "prev") }) {
+                    Image(systemName: "backward.fill")
+                        .font(.system(size: 22))
+                        .foregroundColor(.white)
+                }
+                Button(action: { client.sendMediaControl(command: "play_pause") }) {
+                    Image(systemName: client.mediaState.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                        .font(.system(size: 44))
+                        .foregroundColor(.cyan)
+                }
+                Button(action: { client.sendMediaControl(command: "next") }) {
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: 22))
+                        .foregroundColor(.white)
+                }
+            }
+
+            HStack(spacing: 8) {
+                Button(action: {
+                    let next = !client.mediaState.masterMuted
+                    client.mediaState.masterMuted = next
+                    client.setAudio(target: "master", volume: nil, muted: next)
+                }) {
+                    Image(systemName: client.mediaState.masterMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .font(.system(size: 14))
+                        .foregroundColor(client.mediaState.masterMuted ? .red : .white)
+                }
+
+                Slider(
+                    value: Binding(
+                        get: { Double(client.mediaState.masterVolume) },
+                        set: { val in
+                            client.mediaState.masterVolume = Float(val)
+                            client.setAudio(target: "master", volume: Float(val), muted: nil)
+                        }
+                    ),
+                    in: 0...1
+                )
+                .accentColor(.white)
+
+                Button(action: onOpenMixer) {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.cyan)
+                        .padding(7)
+                        .background(Color.white.opacity(0.08))
+                        .cornerRadius(7)
+                }
+            }
+        }
+        .padding(14)
+        .background(Color(hex: "#0D1322"))
+        .cornerRadius(16)
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(Color.white.opacity(0.06), lineWidth: 1)
+        )
+    }
+
+    @ViewBuilder
+    private var albumArtView: some View {
+        if let b64 = client.mediaState.albumArtBase64,
+           let data = Data(base64Encoded: b64),
+           let uiImg = UIImage(data: data) {
+            Image(uiImage: uiImg)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+        } else {
+            ZStack {
+                Color(hex: "#1E293B")
+                Image(systemName: "music.note")
+                    .font(.system(size: 32))
+                    .foregroundColor(.cyan)
+            }
+        }
+    }
+
+    private func formatTime(_ seconds: Double) -> String {
+        let total = max(0, Int(seconds))
+        let mins = total / 60
+        let secs = total % 60
+        return String(format: "%d:%02d", mins, secs)
+    }
+}

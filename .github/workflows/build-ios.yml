@@ -1,6 +1,10 @@
 name: Build iOS IPA
 
 on:
+  push:
+    paths:
+      - 'ios-app/**'
+      - '.github/workflows/build-ios.yml'
   workflow_dispatch:
     inputs:
       runner:
@@ -63,7 +67,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.0.${{ github.run_number }}"
+          TAG="ios-v1.0.${{ github.run_number }}"
           gh release create "$TAG" ios-app/DeckPulse.ipa \
             --title "DeckPulse iOS $TAG" \
             --notes "Bản build tự động cho iPhone 7 Plus (iOS 15.0+). Tải file DeckPulse.ipa và cài qua Sideloadly / AltStore / TrollStore." \

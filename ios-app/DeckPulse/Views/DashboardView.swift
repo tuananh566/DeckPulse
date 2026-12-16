@@ -4,6 +4,8 @@ import UIKit
 struct DashboardView: View {
     @EnvironmentObject var client: DeckSocketClient
 
+    @StateObject private var powerSaver = PowerSaverManager()
+
     @State private var activeSlideIndex: Int = 0
     @State private var hardwareTab: Int = 0 // 0 = G-Helper, 1 = ATK Mouse
     @State private var showPairingSheet = false
@@ -12,28 +14,51 @@ struct DashboardView: View {
 
     var body: some View {
         ZStack {
-            VStack(spacing: 8) {
-                topStatusBar
-                HStack(spacing: 10) {
-                    leftSidebar
-                        .frame(width: 245)
-                    rightDeckArea
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(Color(hex: "#090D16").ignoresSafeArea())
-
-            if let detail = activeDetail {
-                StatusDetailPopup(kind: detail) {
-                    withAnimation(.easeIn(duration: 0.14)) {
-                        activeDetail = nil
-                    }
+            if powerSaver.isStandByMode {
+                StandByClockMediaView(powerSaver: powerSaver) {
+                    showMixerSheet = true
                 }
                 .environmentObject(client)
                 .transition(.opacity)
+            } else {
+                VStack(spacing: 8) {
+                    topStatusBar
+                    HStack(spacing: 10) {
+                        leftSidebar
+                            .frame(width: 245)
+                        rightDeckArea
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(Color(hex: "#090D16").ignoresSafeArea())
+
+                if let detail = activeDetail {
+                    StatusDetailPopup(kind: detail) {
+                        withAnimation(.easeIn(duration: 0.14)) {
+                            activeDetail = nil
+                        }
+                    }
+                    .environmentObject(client)
+                    .transition(.opacity)
+                }
+            }
+
+            if powerSaver.isDimmed {
+                Color.black.opacity(0.001)
+                    .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        powerSaver.registerUserActivity()
+                    }
             }
         }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    powerSaver.registerUserActivity()
+                }
+        )
         .onAppear {
             if client.pairingConfig == nil {
                 showPairingSheet = true
@@ -42,6 +67,9 @@ struct DashboardView: View {
         }
         .onChange(of: slides.count) { _ in
             clampSlideIndex()
+        }
+        .onChange(of: powerSaver.isStandByMode) { isStandBy in
+            client.setPowerMode(eco: isStandBy)
         }
         .sheet(isPresented: $showPairingSheet) {
             PairingSheet()
@@ -73,6 +101,21 @@ struct DashboardView: View {
                 .background(Color(hex: "#1E293B"))
                 .cornerRadius(8)
             }
+
+            Button(action: {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    powerSaver.enterStandBy()
+                }
+            }) {
+                Image(systemName: "clock.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.cyan)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 6)
+                    .background(Color(hex: "#1E293B"))
+                    .cornerRadius(8)
+            }
+            .buttonStyle(PlainButtonStyle())
 
             Spacer(minLength: 4)
 

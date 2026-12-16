@@ -44,8 +44,20 @@ public sealed class MediaAudioService : IDisposable
                 msg.Artist = info?.Artist ?? "";
                 msg.AppName = session.SourceAppUserModelId ?? "";
                 msg.IsPlaying = playback?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
-                msg.PositionSec = timeline?.Position.TotalSeconds ?? 0;
-                msg.DurationSec = timeline?.EndTime.TotalSeconds ?? 0;
+
+                double duration = timeline?.EndTime.TotalSeconds ?? 0;
+                double pos = timeline?.Position.TotalSeconds ?? 0;
+                if (msg.IsPlaying && timeline != null && timeline.LastUpdatedTime > DateTimeOffset.MinValue)
+                {
+                    double elapsed = (DateTimeOffset.UtcNow - timeline.LastUpdatedTime).TotalSeconds;
+                    if (elapsed > 0)
+                        pos += elapsed;
+                }
+                if (duration > 0)
+                    pos = Math.Clamp(pos, 0, duration);
+
+                msg.PositionSec = Math.Round(pos, 1);
+                msg.DurationSec = Math.Round(duration, 1);
 
                 var trackKey = $"{msg.Title}|{msg.Artist}|{msg.AppName}";
                 if (trackKey != _lastTrackKey)

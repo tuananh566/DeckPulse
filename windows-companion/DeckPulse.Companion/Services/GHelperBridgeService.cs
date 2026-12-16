@@ -17,9 +17,16 @@ public class GHelperBridgeService
         "config.json");
 
     private const uint BM_CLICK = 0x00F5;
+    private const uint WM_COMMAND = 0x0111;
     private const uint WM_MOUSEMOVE = 0x0200;
     private const uint WM_LBUTTONDOWN = 0x0201;
     private const uint WM_LBUTTONUP = 0x0202;
+
+    private const int GWL_EXSTYLE = -20;
+    private const int WS_EX_LAYERED = 0x00080000;
+    private const uint LWA_ALPHA = 0x02;
+    private const int SW_HIDE = 0;
+    private const int SW_SHOWNOACTIVATE = 4;
 
     private const uint GENERIC_READ = 0x80000000;
     private const uint GENERIC_WRITE = 0x40000000;
@@ -172,27 +179,42 @@ public class GHelperBridgeService
         if (btn == IntPtr.Zero)
             return false;
 
-        // Send BM_CLICK to the hidden WinForms button (never shows or steals focus)
-        PostMessage(btn, BM_CLICK, IntPtr.Zero, IntPtr.Zero);
-        Thread.Sleep(150);
-
-        if (ctrls.ModeLabel != IntPtr.Zero)
+        // 1. Direct WinForms WM_COMMAND (BN_CLICKED = 0) works even while the window stays hidden
+        IntPtr parent = GetParent(btn);
+        if (parent != IntPtr.Zero)
         {
-            var cur = ParseModeFromLabel(GetControlText(ctrls.ModeLabel));
-            if (string.Equals(cur, targetMode.Trim(), StringComparison.OrdinalIgnoreCase))
+            int ctrlId = GetDlgCtrlID(btn);
+            SendMessage(parent, WM_COMMAND, (IntPtr)(ctrlId & 0xFFFF), btn);
+            Thread.Sleep(120);
+            if (IsModeActive(ctrls, targetMode))
                 return true;
         }
 
-        // Fallback: simulate LButtonDown + LButtonUp at button center
-        if (GetClientRect(btn, out var rect))
+        // 2. Fallback: temporarily show at 0% opacity (invisible, no focus steal) so WinForms processes BM_CLICK
+        RunWithInvisibleWindow(ctrls.MainWindow, () =>
         {
-            var center = MakeLParam(Math.Max(1, rect.Right / 2), Math.Max(1, rect.Bottom / 2));
-            PostMessage(btn, WM_LBUTTONDOWN, (IntPtr)1, center);
-            PostMessage(btn, WM_LBUTTONUP, IntPtr.Zero, center);
-            Thread.Sleep(150);
-        }
+            SendMessage(btn, BM_CLICK, IntPtr.Zero, IntPtr.Zero);
+            Thread.Sleep(120);
+            if (IsModeActive(ctrls, targetMode))
+                return;
+
+            if (GetClientRect(btn, out var rect))
+            {
+                var center = MakeLParam(Math.Max(1, rect.Right / 2), Math.Max(1, rect.Bottom / 2));
+                SendMessage(btn, WM_LBUTTONDOWN, (IntPtr)1, center);
+                SendMessage(btn, WM_LBUTTONUP, IntPtr.Zero, center);
+                Thread.Sleep(120);
+            }
+        });
 
         return true;
+    }
+
+    private static bool IsModeActive(GHelperControls ctrls, string targetMode)
+    {
+        if (ctrls.ModeLabel == IntPtr.Zero) return false;
+        var cur = ParseModeFromLabel(GetControlText(ctrls.ModeLabel));
+        return string.Equals(cur, targetMode.Trim(), StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool SetBatteryLimitLive(GHelperControls ctrls, int target)
@@ -203,39 +225,67 @@ public class GHelperBridgeService
         int width = Math.Max(10, rect.Right);
         int y = Math.Max(1, rect.Bottom / 2);
 
-        int lo = 2;
-        int hi = Math.Max(4, width - 2);
-        int x = Math.Clamp((int)Math.Round((target - 40.0) / 60.0 * width), lo, hi);
-
-        for (int attempt = 0; attempt < 8; attempt++)
+        RunWithInvisibleWindow(ctrls.MainWindow, () =>
         {
-            var lparam = MakeLParam(x, y);
-            SendMessage(ctrls.BatterySlider, WM_LBUTTONDOWN, (IntPtr)1, lparam);
-            SendMessage(ctrls.BatterySlider, WM_MOUSEMOVE, (IntPtr)1, lparam);
-            SendMessage(ctrls.BatterySlider, WM_LBUTTONUP, IntPtr.Zero, lparam);
-            Thread.Sleep(45);
+            int lo = 2;
+            int hi = Math.Max(4, width - 2);
+            int x = Math.Clamp((int)Math.Round((target - 40.0) / 60.0 * width), lo, hi);
 
-            if (ctrls.BatteryLimitLabel == IntPtr.Zero)
-                return true;
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                var lparam = MakeLParam(x, y);
+                SendMessage(ctrls.BatterySlider, WM_LBUTTONDOWN, (IntPtr)1, lparam);
+                SendMessage(ctrls.BatterySlider, WM_MOUSEMOVE, (IntPtr)1, lparam);
+                SendMessage(ctrls.BatterySlider, WM_LBUTTONUP, IntPtr.Zero, lparam);
+                Thread.Sleep(45);
 
-            if (!TryParseBatteryLimitFromLabel(GetControlText(ctrls.BatteryLimitLabel), out int current))
-                break;
+                if (ctrls.BatteryLimitLabel == IntPtr.Zero)
+                    break;
 
-            if (current == target)
-                return true;
+                if (!TryParseBatteryLimitFromLabel(GetControlText(ctrls.BatteryLimitLabel), out int current))
+                    break;
 
-            if (current < target)
-                lo = x + 1;
-            else
-                hi = x - 1;
+                if (current == target)
+                    break;
 
-            if (lo > hi)
-                break;
+                if (current < target)
+                    lo = x + 1;
+                else
+                    hi = x - 1;
 
-            x = (lo + hi) / 2;
-        }
+                if (lo > hi)
+                    break;
+
+                x = (lo + hi) / 2;
+            }
+        });
 
         return true;
+    }
+
+    private static void RunWithInvisibleWindow(IntPtr mainHwnd, Action action)
+    {
+        if (mainHwnd == IntPtr.Zero || IsWindowVisible(mainHwnd))
+        {
+            action();
+            return;
+        }
+
+        int oldExStyle = GetWindowLong(mainHwnd, GWL_EXSTYLE);
+        try
+        {
+            SetWindowLong(mainHwnd, GWL_EXSTYLE, oldExStyle | WS_EX_LAYERED);
+            SetLayeredWindowAttributes(mainHwnd, 0, 0, LWA_ALPHA);
+            ShowWindow(mainHwnd, SW_SHOWNOACTIVATE);
+            Thread.Sleep(25);
+            action();
+        }
+        finally
+        {
+            ShowWindow(mainHwnd, SW_HIDE);
+            SetLayeredWindowAttributes(mainHwnd, 0, 255, LWA_ALPHA);
+            SetWindowLong(mainHwnd, GWL_EXSTYLE, oldExStyle);
+        }
     }
 
     private static GHelperControls? FindGHelperControls(Process[] procs)
@@ -444,4 +494,22 @@ public class GHelperBridgeService
 
     [DllImport("user32.dll")]
     private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetParent(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern int GetDlgCtrlID(IntPtr hWnd);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
 }

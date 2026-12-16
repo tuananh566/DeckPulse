@@ -50,13 +50,22 @@ final class DeckSocketClient: ObservableObject {
     private var shouldRun = false
     private var isEcoMode = false
 
+    private var mediaSyncDate = Date()
+    private var mediaSyncBasePos: Double = 0
+    private var mediaTickTimer: Timer?
+
     private let storageKey = "deckpulse.pairing.v1"
 
     init() {
         loadSavedPairing()
+        startMediaTickTimer()
         if pairingConfig != nil {
             connect()
         }
+    }
+
+    deinit {
+        mediaTickTimer?.invalidate()
     }
 
     func applyPairing(_ config: PairingConfig) {
@@ -210,6 +219,8 @@ final class DeckSocketClient: ObservableObject {
         case "media_state":
             if let msg = try? decoder.decode(MediaStateMessage.self, from: data) {
                 mediaState = msg
+                mediaSyncDate = Date()
+                mediaSyncBasePos = msg.positionSec
             }
         case "deck_config":
             if let msg = try? decoder.decode(DeckConfigMessage.self, from: data) {
@@ -231,12 +242,28 @@ final class DeckSocketClient: ObservableObject {
     }
 
     func sendMediaControl(command: String, value: Double? = nil) {
+        if command == "seek", let value {
+            mediaSyncDate = Date()
+            mediaSyncBasePos = value
+        }
         var dict: [String: Any] = [
             "type": "media_control",
             "command": command
         ]
         if let value { dict["value"] = value }
         sendJson(dict)
+    }
+
+    private func startMediaTickTimer() {
+        mediaTickTimer?.invalidate()
+        mediaTickTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                guard self.mediaState.isPlaying, self.mediaState.durationSec > 1 else { return }
+                let advanced = self.mediaSyncBasePos + Date().timeIntervalSince(self.mediaSyncDate)
+                self.mediaState.positionSec = min(self.mediaState.durationSec, max(0, advanced))
+            }
+        }
     }
 
     func setAudio(target: String, volume: Float? = nil, muted: Bool? = nil) {

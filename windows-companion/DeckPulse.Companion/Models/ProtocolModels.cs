@@ -1,0 +1,105 @@
+using System.Text.Json.Serialization;
+
+namespace DeckPulse.Companion.Models;
+
+public class PcTelemetry
+{
+    [JsonPropertyName("cpuLoad")] public double CpuLoad { get; set; }
+    [JsonPropertyName("cpuTemp")] public double CpuTemp { get; set; }
+    [JsonPropertyName("gpuLoad")] public double GpuLoad { get; set; }
+    [JsonPropertyName("gpuTemp")] public double GpuTemp { get; set; }
+    [JsonPropertyName("ramUsedGb")] public double RamUsedGb { get; set; }
+    [JsonPropertyName("ramTotalGb")] public double RamTotalGb { get; set; }
+    [JsonPropertyName("diskFreeGb")] public double DiskFreeGb { get; set; }
+    [JsonPropertyName("diskTotalGb")] public double DiskTotalGb { get; set; }
+    [JsonPropertyName("batteryPercent")] public int BatteryPercent { get; set; }
+    [JsonPropertyName("isCharging")] public bool IsCharging { get; set; }
+    [JsonPropertyName("powerWatts")] public double PowerWatts { get; set; }
+}
+
+public class GHelperState
+{
+    [JsonPropertyName("running")] public bool Running { get; set; }
+    [JsonPropertyName("performanceMode")] public string PerformanceMode { get; set; } = "Balanced";
+    [JsonPropertyName("chargeLimit")] public int ChargeLimit { get; set; } = 80;
+}
+
+public class MouseState
+{
+    [JsonPropertyName("connected")] public bool Connected { get; set; }
+    [JsonPropertyName("name")] public string Name { get; set; } = "ATK Mouse";
+    [JsonPropertyName("batteryPercent")] public int BatteryPercent { get; set; }
+    [JsonPropertyName("isCharging")] public bool IsCharging { get; set; }
+    [JsonPropertyName("connectionMode")] public string ConnectionMode { get; set; } = "2.4GHz";
+    [JsonPropertyName("isSleeping")] public bool IsSleeping { get; set; }
+    [JsonPropertyName("dpi")] public int Dpi { get; set; } = 1600;
+    [JsonPropertyName("dpiStage")] public int DpiStage { get; set; } = 2;
+    [JsonPropertyName("dpiStages")] public List<int> DpiStages { get; set; } = new() { 800, 1600, 3200, 6400 };
+    [JsonPropertyName("pollingRateHz")] public int PollingRateHz { get; set; } = 1000;
+    [JsonPropertyName("source")] public string Source { get; set; } = "none";
+}
+
+public class TelemetryMessage
+{
+    [JsonPropertyName("type")] public string Type => "telemetry";
+    [JsonPropertyName("pc")] public PcTelemetry Pc { get; set; } = new();
+    [JsonPropertyName("ghelper")] public GHelperState GHelper { get; set; } = new();
+    [JsonPropertyName("mouse")] public MouseState Mouse { get; set; } = new();
+}
+
+public class AudioSessionItem
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("volume")] public float Volume { get; set; }
+    [JsonPropertyName("muted")] public bool Muted { get; set; }
+}
+
+public class MediaStateMessage
+{
+    [JsonPropertyName("type")] public string Type => "media_state";
+    [JsonPropertyName("title")] public string Title { get; set; } = "";
+    [JsonPropertyName("artist")] public string Artist { get; set; } = "";
+    [JsonPropertyName("appName")] public string AppName { get; set; } = "";
+    [JsonPropertyName("isPlaying")] public bool IsPlaying { get; set; }
+    [JsonPropertyName("positionSec")] public double PositionSec { get; set; }
+    [JsonPropertyName("durationSec")] public double DurationSec { get; set; }
+    [JsonPropertyName("albumArtBase64")] public string? AlbumArtBase64 { get; set; }
+    [JsonPropertyName("masterVolume")] public float MasterVolume { get; set; }
+    [JsonPropertyName("masterMuted")] public bool MasterMuted { get; set; }
+    [JsonPropertyName("sessions")] public List<AudioSessionItem> Sessions { get; set; } = new();
+}
+
+public class DeckButton
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
+    [JsonPropertyName("index")] public int Index { get; set; }
+    [JsonPropertyName("label")] public string Label { get; set; } = "Button";
+    [JsonPropertyName("icon")] public string Icon { get; set; } = "bolt.fill";
+    [JsonPropertyName("iconImageBase64")] public string? IconImageBase64 { get; set; }
+    [JsonPropertyName("colorHex")] public string ColorHex { get; set; } = "#2563EB";
+    [JsonPropertyName("actionType")] public string ActionType { get; set; } = "hotkey"; // hotkey | launch | url | system | powershell
+    [JsonPropertyName("actionPayload")] public string ActionPayload { get; set; } = "";
+}
+
+public class DeckPage
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
+    [JsonPropertyName("name")] public string Name { get; set; } = "Main";
+    [JsonPropertyName("buttons")] public List<DeckButton> Buttons { get; set; } = new();
+}
+
+public class DeckConfigMessage
+{
+    [JsonPropertyName("type")] public string Type => "deck_config";
+    [JsonPropertyName("columns")] public int Columns { get; set; } = 5;
+    [JsonPropertyName("rows")] public int Rows { get; set; } = 3;
+    [JsonPropertyName("pages")] public List<DeckPage> Pages { get; set; } = new();
+}
+
+public class CompanionSettings
+{
+    public int Port { get; set; } = 51820;
+    public string PairingToken { get; set; } = Guid.NewGuid().ToString("N");
+    public DeckConfigMessage Deck { get; set; } = new();
+}

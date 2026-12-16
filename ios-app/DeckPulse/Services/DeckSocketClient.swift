@@ -1,0 +1,268 @@
+import Foundation
+import UIKit
+
+@MainActor
+final class DeckSocketClient: ObservableObject {
+    enum ConnectionStatus: Equatable {
+        case unconfigured
+        case connecting
+        case connected(String)
+        case error(String)
+
+        var label: String {
+            switch self {
+            case .unconfigured: return "Chưa ghép nối"
+            case .connecting: return "Đang kết nối..."
+            case .connected(let name): return name
+            case .error(let msg): return "Lỗi: \(msg)"
+            }
+        }
+
+        var isConnected: Bool {
+            if case .connected = self { return true }
+            return false
+        }
+    }
+
+    @Published var status: ConnectionStatus = .unconfigured
+    @Published var pcTelemetry = PcTelemetry()
+    @Published var ghelper = GHelperState()
+    @Published var mouse = MouseState()
+    @Published var mediaState = MediaStateMessage()
+    @Published var deckConfig = DeckConfigMessage()
+    @Published var pairingConfig: PairingConfig?
+
+    private var webSocketTask: URLSessionWebSocketTask?
+    private var urlSession: URLSession?
+    private var reconnectTask: Task<Void, Never>?
+    private var hostTryIndex = 0
+    private var shouldRun = false
+
+    private let storageKey = "deckpulse.pairing.v1"
+
+    init() {
+        loadSavedPairing()
+        if pairingConfig != nil {
+            connect()
+        }
+    }
+
+    func applyPairing(_ config: PairingConfig) {
+        pairingConfig = config
+        savePairing(config)
+        hostTryIndex = 0
+        connect()
+    }
+
+    func clearPairing() {
+        disconnect()
+        pairingConfig = nil
+        UserDefaults.standard.removeObject(forKey: storageKey)
+        status = .unconfigured
+    }
+
+    func connect() {
+        guard let config = pairingConfig, !config.hosts.isEmpty else {
+            status = .unconfigured
+            return
+        }
+
+        shouldRun = true
+        reconnectTask?.cancel()
+        webSocketTask?.cancel(with: .goingAway, reason: nil)
+
+        let host = config.hosts[hostTryIndex % config.hosts.count]
+        hostTryIndex += 1
+
+        guard let url = URL(string: "ws://\(host):\(config.port)/ws") else {
+            status = .error("URL không hợp lệ")
+            return
+        }
+
+        status = .connecting
+        let session = URLSession(configuration: .default)
+        urlSession = session
+        let task = session.webSocketTask(with: url)
+        webSocketTask = task
+        task.resume()
+
+        sendAuth(token: config.token)
+        listen(task: task)
+    }
+
+    func disconnect() {
+        shouldRun = false
+        reconnectTask?.cancel()
+        webSocketTask?.cancel(with: .normalClosure, reason: nil)
+        webSocketTask = nil
+    }
+
+    private func sendAuth(token: String) {
+        let payload: [String: Any] = [
+            "type": "auth",
+            "token": token,
+            "deviceName": UIDevice.current.name
+        ]
+        sendJson(payload)
+    }
+
+    private func listen(task: URLSessionWebSocketTask) {
+        task.receive { [weak self] result in
+            Task { @MainActor in
+                guard let self else { return }
+                switch result {
+                case .success(let message):
+                    if case .string(let text) = message {
+                        self.handleIncoming(text)
+                    } else if case .data(let data) = message,
+                              let text = String(data: data, encoding: .utf8) {
+                        self.handleIncoming(text)
+                    }
+                    self.listen(task: task)
+                case .failure(let error):
+                    self.handleDisconnect(reason: error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    private func handleDisconnect(reason: String) {
+        if case .error = status {
+            // Keep existing error message if auth failed
+        } else {
+            status = .error("Mất kết nối")
+        }
+
+        guard shouldRun else { return }
+        reconnectTask?.cancel()
+        reconnectTask = Task {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard !Task.isCancelled, self.shouldRun else { return }
+            self.connect()
+        }
+    }
+
+    private func handleIncoming(_ text: String) {
+        guard let data = text.data(using: .utf8),
+              let envelope = try? JSONDecoder().decode(MessageTypeEnvelope.self, from: data) else {
+            return
+        }
+
+        let decoder = JSONDecoder()
+        switch envelope.type {
+        case "auth_result":
+            if let res = try? decoder.decode(AuthResultMessage.self, from: data) {
+                if res.ok {
+                    status = .connected(res.pcName ?? pairingConfig?.pcName ?? "Windows PC")
+                } else {
+                    shouldRun = false
+                    status = .error(res.error ?? "Sai Token")
+                }
+            }
+        case "telemetry":
+            if let msg = try? decoder.decode(TelemetryMessage.self, from: data) {
+                pcTelemetry = msg.pc
+                ghelper = msg.ghelper
+                mouse = msg.mouse
+            }
+        case "media_state":
+            if let msg = try? decoder.decode(MediaStateMessage.self, from: data) {
+                mediaState = msg
+            }
+        case "deck_config":
+            if let msg = try? decoder.decode(DeckConfigMessage.self, from: data) {
+                deckConfig = msg
+            }
+        default:
+            break
+        }
+    }
+
+    // MARK: - Outgoing Commands
+
+    func pressDeckButton(pageId: String, buttonId: String) {
+        sendJson([
+            "type": "deck_press",
+            "pageId": pageId,
+            "buttonId": buttonId
+        ])
+    }
+
+    func sendMediaControl(command: String, value: Double? = nil) {
+        var dict: [String: Any] = [
+            "type": "media_control",
+            "command": command
+        ]
+        if let value { dict["value"] = value }
+        sendJson(dict)
+    }
+
+    func setAudio(target: String, volume: Float? = nil, muted: Bool? = nil) {
+        var dict: [String: Any] = [
+            "type": "audio_set",
+            "target": target
+        ]
+        if let volume { dict["volume"] = volume }
+        if let muted { dict["muted"] = muted }
+        sendJson(dict)
+    }
+
+    func setGHelper(performanceMode: String? = nil, chargeLimit: Int? = nil) {
+        var dict: [String: Any] = ["type": "ghelper_set"]
+        if let performanceMode { dict["performanceMode"] = performanceMode }
+        if let chargeLimit { dict["chargeLimit"] = chargeLimit }
+        sendJson(dict)
+    }
+
+    func setMouseDpi(stage: Int? = nil, dpi: Int? = nil) {
+        var dict: [String: Any] = ["type": "mouse_set"]
+        if let stage { dict["dpiStage"] = stage }
+        if let dpi { dict["dpi"] = dpi }
+        sendJson(dict)
+    }
+
+    private func sendJson(_ dict: [String: Any]) {
+        guard let task = webSocketTask,
+              let data = try? JSONSerialization.data(withJSONObject: dict),
+              let text = String(data: data, encoding: .utf8) else { return }
+
+        task.send(.string(text)) { _ in }
+    }
+
+    // MARK: - Persistence & QR Parsing
+
+    static func parsePairingUri(_ raw: String) -> PairingConfig? {
+        guard let comps = URLComponents(string: raw),
+              comps.scheme == "deckpulse",
+              comps.host == "pair",
+              let items = comps.queryItems else {
+            return nil
+        }
+
+        let hostsRaw = items.first(where: { $0.name == "hosts" })?.value ?? ""
+        let hosts = hostsRaw
+            .split(separator: ",")
+            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+
+        let port = Int(items.first(where: { $0.name == "port" })?.value ?? "51820") ?? 51820
+        let token = items.first(where: { $0.name == "token" })?.value ?? ""
+        let name = items.first(where: { $0.name == "name" })?.value ?? "Windows PC"
+
+        guard !hosts.isEmpty, !token.isEmpty else { return nil }
+        return PairingConfig(hosts: hosts, port: port, token: token, pcName: name)
+    }
+
+    private func savePairing(_ config: PairingConfig) {
+        if let data = try? JSONEncoder().encode(config) {
+            UserDefaults.standard.set(data, forKey: storageKey)
+        }
+    }
+
+    private func loadSavedPairing() {
+        if let data = UserDefaults.standard.data(forKey: storageKey),
+           let saved = try? JSONDecoder().decode(PairingConfig.self, from: data) {
+            pairingConfig = saved
+        }
+    }
+}

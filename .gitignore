@@ -1,0 +1,12 @@
+# .NET / Windows
+**/bin/
+**/obj/
+**/.vs/
+*.user
+
+# iOS / XcodeGen generated artifacts
+ios-app/*.xcodeproj/
+ios-app/build/
+ios-app/Payload/
+ios-app/*.ipa
+.DS_Store

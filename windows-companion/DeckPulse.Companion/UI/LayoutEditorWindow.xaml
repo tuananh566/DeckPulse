@@ -1,0 +1,194 @@
+<Window x:Class="DeckPulse.Companion.UI.LayoutEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DeckPulse — Trình chỉnh sửa Stream Deck"
+        Width="1040" Height="660"
+        WindowStartupLocation="CenterScreen"
+        Background="#0F172A"
+        Foreground="#F8FAFC">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,12">
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                <TextBlock Text="Cột:" VerticalAlignment="Center" Foreground="#94A3B8" Margin="0,0,6,0"/>
+                <ComboBox x:Name="ColumnsBox" Width="56" SelectionChanged="OnGridDimensionChanged">
+                    <ComboBoxItem Content="3"/>
+                    <ComboBoxItem Content="4"/>
+                    <ComboBoxItem Content="5"/>
+                    <ComboBoxItem Content="6"/>
+                </ComboBox>
+                <TextBlock Text="Hàng:" VerticalAlignment="Center" Foreground="#94A3B8" Margin="12,0,6,0"/>
+                <ComboBox x:Name="RowsBox" Width="56" SelectionChanged="OnGridDimensionChanged">
+                    <ComboBoxItem Content="2"/>
+                    <ComboBoxItem Content="3"/>
+                    <ComboBoxItem Content="4"/>
+                </ComboBox>
+            </StackPanel>
+            <StackPanel>
+                <TextBlock Text="Trình chỉnh sửa bố cục Stream Deck" FontSize="19" FontWeight="Bold" Foreground="#38BDF8"/>
+                <TextBlock Text="Thêm nút mở app Windows (tự lấy icon thật) hoặc macro; nếu dư nút sẽ tự chia nhiều trang vuốt ngang trên iPhone."
+                           Foreground="#94A3B8" FontSize="12"/>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- 3-Column Body -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="200"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="300"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Left: Pages -->
+            <Border Grid.Column="0" Background="#1E293B" CornerRadius="10" Padding="10" Margin="0,0,10,0">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="Trang (Pages)" FontWeight="SemiBold" Margin="0,0,0,8" Foreground="#E2E8F0"/>
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="6"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Button Grid.Column="0" Content="+ Trang" Click="OnAddPageClick" Padding="6,5" Background="#0284C7" Foreground="#FFF" BorderThickness="0"/>
+                            <Button Grid.Column="2" Content="Xóa trang" Click="OnDeletePageClick" Padding="6,5" Background="#991B1B" Foreground="#FFF" BorderThickness="0"/>
+                        </Grid>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Đổi tên" Click="OnRenamePageClick" Padding="8,5" Margin="6,0,0,0" Background="#334155" Foreground="#FFF" BorderThickness="0"/>
+                            <TextBox x:Name="PageNameInput" Background="#0F172A" Foreground="#F8FAFC" BorderBrush="#334155" Padding="6,4"/>
+                        </DockPanel>
+                    </StackPanel>
+                    <ListBox x:Name="PagesList" Background="#0F172A" Foreground="#F8FAFC" BorderBrush="#334155"
+                             DisplayMemberPath="Name" SelectionChanged="OnPageSelected"/>
+                </DockPanel>
+            </Border>
+
+            <!-- Center: Visual Button Grid -->
+            <Border Grid.Column="1" Background="#1E293B" CornerRadius="10" Padding="12" Margin="0,0,10,0">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                            <Button Content="+ Chọn App Windows" Click="OnPickAppsClick" Padding="10,5" Margin="0,0,6,0" Background="#0284C7" Foreground="#FFF" BorderThickness="0" FontWeight="SemiBold"/>
+                            <Button Content="+ Thêm nút" Click="OnAddButtonClick" Padding="10,5" Margin="0,0,6,0" Background="#16A34A" Foreground="#FFF" BorderThickness="0"/>
+                            <Button Content="↑" Click="OnMoveUpClick" Padding="8,5" Margin="0,0,4,0" Background="#334155" Foreground="#FFF" BorderThickness="0" ToolTip="Đưa lên trước"/>
+                            <Button Content="↓" Click="OnMoveDownClick" Padding="8,5" Margin="0,0,6,0" Background="#334155" Foreground="#FFF" BorderThickness="0" ToolTip="Đưa xuống sau"/>
+                            <Button Content="Xóa nút" Click="OnDeleteButtonClick" Padding="10,5" Background="#DC2626" Foreground="#FFF" BorderThickness="0"/>
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Bố cục nút bấm" FontWeight="SemiBold" Foreground="#E2E8F0"/>
+                            <TextBlock x:Name="PageSummaryText" Text="0 nút · 1 trang" FontSize="11" Foreground="#38BDF8"/>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="ButtonsGrid">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="{Binding GridColumns, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Click="OnGridButtonClick" Tag="{Binding}" Margin="5" Height="90"
+                                            Background="{Binding Brush}" Foreground="#FFFFFF" BorderThickness="2"
+                                            BorderBrush="{Binding BorderBrush}" Cursor="Hand">
+                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Image Source="{Binding IconImage}" Width="30" Height="30" Margin="0,0,0,4"
+                                                   Visibility="{Binding ImageVisibility}"/>
+                                            <TextBlock Text="{Binding Icon}" FontSize="10" Opacity="0.85" TextAlignment="Center" Margin="0,0,0,2"
+                                                       Visibility="{Binding SymbolVisibility}"/>
+                                            <TextBlock Text="{Binding Label}" FontWeight="Bold" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="95"/>
+                                            <TextBlock Text="{Binding ActionSummary}" FontSize="9" Opacity="0.7" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="95"/>
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <!-- Right: Button Inspector -->
+            <Border Grid.Column="2" Background="#1E293B" CornerRadius="10" Padding="12">
+                <StackPanel x:Name="InspectorPanel" IsEnabled="False">
+                    <TextBlock Text="Chi tiết nút đang chọn" FontWeight="SemiBold" FontSize="15" Foreground="#E2E8F0" Margin="0,0,0,10"/>
+
+                    <TextBlock Text="Tên hiển thị (Label)" Foreground="#94A3B8" FontSize="12"/>
+                    <TextBox x:Name="BtnLabelInput" TextChanged="OnInspectorChanged" Margin="0,3,0,10" Background="#0F172A" Foreground="#FFF" BorderBrush="#334155" Padding="6,5"/>
+
+                    <DockPanel Margin="0,0,0,3">
+                        <Button DockPanel.Dock="Right" Content="Xóa ảnh icon" Click="OnClearAppIconClick" FontSize="11" Padding="6,2" Background="#334155" Foreground="#F8FAFC" BorderThickness="0"/>
+                        <TextBlock Text="Icon (SF Symbol hoặc ảnh app)" Foreground="#94A3B8" FontSize="12" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <ComboBox x:Name="BtnIconCombo" IsEditable="True" TextBoxBase.TextChanged="OnInspectorChanged" SelectionChanged="OnInspectorChanged" Margin="0,3,0,10">
+                        <ComboBoxItem Content="app.fill"/>
+                        <ComboBoxItem Content="bolt.fill"/>
+                        <ComboBoxItem Content="camera.viewfinder"/>
+                        <ComboBoxItem Content="mic.slash.fill"/>
+                        <ComboBoxItem Content="headphones"/>
+                        <ComboBoxItem Content="cpu"/>
+                        <ComboBoxItem Content="folder.fill"/>
+                        <ComboBoxItem Content="safari.fill"/>
+                        <ComboBoxItem Content="terminal.fill"/>
+                        <ComboBoxItem Content="music.note"/>
+                        <ComboBoxItem Content="play.rectangle.fill"/>
+                        <ComboBoxItem Content="lock.fill"/>
+                        <ComboBoxItem Content="speaker.wave.3.fill"/>
+                        <ComboBoxItem Content="gauge.with.dots.needle.67percent"/>
+                        <ComboBoxItem Content="gamecontroller.fill"/>
+                        <ComboBoxItem Content="doc.on.doc"/>
+                        <ComboBoxItem Content="doc.on.clipboard"/>
+                    </ComboBox>
+
+                    <TextBlock Text="Màu nút (Hex)" Foreground="#94A3B8" FontSize="12"/>
+                    <DockPanel Margin="0,3,0,6">
+                        <TextBox x:Name="BtnColorInput" TextChanged="OnInspectorChanged" Background="#0F172A" Foreground="#FFF" BorderBrush="#334155" Padding="6,5"/>
+                    </DockPanel>
+                    <WrapPanel Margin="0,0,0,10">
+                        <Button Width="24" Height="24" Background="#1E293B" Margin="0,0,5,0" Tag="#1E293B" Click="OnColorPresetClick" BorderThickness="1" BorderBrush="#475569"/>
+                        <Button Width="24" Height="24" Background="#2563EB" Margin="0,0,5,0" Tag="#2563EB" Click="OnColorPresetClick" BorderThickness="0"/>
+                        <Button Width="24" Height="24" Background="#DC2626" Margin="0,0,5,0" Tag="#DC2626" Click="OnColorPresetClick" BorderThickness="0"/>
+                        <Button Width="24" Height="24" Background="#16A34A" Margin="0,0,5,0" Tag="#16A34A" Click="OnColorPresetClick" BorderThickness="0"/>
+                        <Button Width="24" Height="24" Background="#D97706" Margin="0,0,5,0" Tag="#D97706" Click="OnColorPresetClick" BorderThickness="0"/>
+                        <Button Width="24" Height="24" Background="#7C3AED" Margin="0,0,5,0" Tag="#7C3AED" Click="OnColorPresetClick" BorderThickness="0"/>
+                        <Button Width="24" Height="24" Background="#0D9488" Margin="0,0,5,0" Tag="#0D9488" Click="OnColorPresetClick" BorderThickness="0"/>
+                    </WrapPanel>
+
+                    <TextBlock Text="Loại hành động (Action Type)" Foreground="#94A3B8" FontSize="12"/>
+                    <ComboBox x:Name="BtnActionTypeCombo" SelectionChanged="OnInspectorChanged" Margin="0,3,0,10">
+                        <ComboBoxItem Content="hotkey"/>
+                        <ComboBoxItem Content="launch"/>
+                        <ComboBoxItem Content="url"/>
+                        <ComboBoxItem Content="system"/>
+                        <ComboBoxItem Content="powershell"/>
+                    </ComboBox>
+
+                    <DockPanel Margin="0,0,0,3">
+                        <Button DockPanel.Dock="Right" Content="📂 Chọn .exe/.lnk" Click="OnBrowsePayloadExeClick" FontSize="11" Padding="8,2" Background="#0284C7" Foreground="#FFF" BorderThickness="0"/>
+                        <TextBlock Text="Tham số (Payload)" Foreground="#94A3B8" FontSize="12" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <TextBox x:Name="BtnPayloadInput" TextChanged="OnInspectorChanged" Margin="0,3,0,6" Background="#0F172A" Foreground="#FFF" BorderBrush="#334155" Padding="6,5"/>
+                    <TextBlock Text="Smart Focus: Nút loại launch sẽ tự đưa cửa sổ lên trên nếu app đang mở sẵn."
+                               TextWrapping="Wrap" Foreground="#64748B" FontSize="11" Margin="0,0,0,12"/>
+
+                    <Button Content="▶ Chạy thử nút này" Click="OnTestActionClick" Padding="10,7" Background="#0284C7" Foreground="#FFF" BorderThickness="0" FontWeight="SemiBold"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Footer -->
+        <DockPanel Grid.Row="2" Margin="0,12,0,0">
+            <TextBlock x:Name="SyncStatusText" Text="Sẵn sàng" Foreground="#94A3B8" VerticalAlignment="Center"/>
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
+                <Button Content="Đóng" Click="OnCloseClick" Padding="14,8" Margin="0,0,8,0" Background="#334155" Foreground="#FFF" BorderThickness="0"/>
+                <Button Content="💾 Lưu &amp; Đồng bộ lên iPhone" Click="OnSaveAndSyncClick" Padding="16,8" Background="#16A34A" Foreground="#FFF" BorderThickness="0" FontWeight="Bold"/>
+            </StackPanel>
+        </DockPanel>
+    </Grid>
+</Window>

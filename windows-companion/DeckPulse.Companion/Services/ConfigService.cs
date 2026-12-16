@@ -1,0 +1,110 @@
+using System.IO;
+using System.Text.Json;
+using DeckPulse.Companion.Models;
+
+namespace DeckPulse.Companion.Services;
+
+public class ConfigService
+{
+    private static readonly string ConfigDir = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "DeckPulse");
+
+    private static readonly string ConfigPath = Path.Combine(ConfigDir, "settings.json");
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNameCaseInsensitive = true
+    };
+
+    public CompanionSettings Settings { get; private set; } = new();
+
+    public void Load()
+    {
+        Directory.CreateDirectory(ConfigDir);
+        if (File.Exists(ConfigPath))
+        {
+            try
+            {
+                var json = File.ReadAllText(ConfigPath);
+                var loaded = JsonSerializer.Deserialize<CompanionSettings>(json, JsonOptions);
+                if (loaded != null)
+                {
+                    Settings = loaded;
+                    if (string.IsNullOrWhiteSpace(Settings.PairingToken))
+                        Settings.PairingToken = Guid.NewGuid().ToString("N");
+                    if (Settings.Deck.Pages.Count == 0)
+                        Settings.Deck = CreateDefaultDeck();
+                    return;
+                }
+            }
+            catch
+            {
+                // Fallback to default settings if file is corrupted.
+            }
+        }
+
+        Settings = new CompanionSettings
+        {
+            Port = 51820,
+            PairingToken = Guid.NewGuid().ToString("N"),
+            Deck = CreateDefaultDeck()
+        };
+        Save();
+    }
+
+    public void Save()
+    {
+        Directory.CreateDirectory(ConfigDir);
+        var json = JsonSerializer.Serialize(Settings, JsonOptions);
+        File.WriteAllText(ConfigPath, json);
+    }
+
+    public string RegenerateToken()
+    {
+        Settings.PairingToken = Guid.NewGuid().ToString("N");
+        Save();
+        return Settings.PairingToken;
+    }
+
+    private static DeckConfigMessage CreateDefaultDeck() => new()
+    {
+        Columns = 5,
+        Rows = 3,
+        Pages = new List<DeckPage>
+        {
+            new()
+            {
+                Id = "main",
+                Name = "Chính",
+                Buttons = new List<DeckButton>
+                {
+                    new() { Id = "b1", Index = 0, Label = "Screenshot", Icon = "camera.viewfinder", ColorHex = "#2563EB", ActionType = "hotkey", ActionPayload = "Win+Shift+S" },
+                    new() { Id = "b2", Index = 1, Label = "Mute Mic", Icon = "mic.slash.fill", ColorHex = "#DC2626", ActionType = "system", ActionPayload = "mute_mic" },
+                    new() { Id = "b3", Index = 2, Label = "Discord Mute", Icon = "headphones", ColorHex = "#5865F2", ActionType = "hotkey", ActionPayload = "Ctrl+Shift+M" },
+                    new() { Id = "b4", Index = 3, Label = "Task Mgr", Icon = "cpu", ColorHex = "#0D9488", ActionType = "hotkey", ActionPayload = "Ctrl+Shift+Esc" },
+                    new() { Id = "b5", Index = 4, Label = "Explorer", Icon = "folder.fill", ColorHex = "#D97706", ActionType = "hotkey", ActionPayload = "Win+E" },
+                    new() { Id = "b6", Index = 5, Label = "Browser", Icon = "safari.fill", ColorHex = "#0284C7", ActionType = "url", ActionPayload = "https://www.google.com" },
+                    new() { Id = "b7", Index = 6, Label = "Terminal", Icon = "terminal.fill", ColorHex = "#334155", ActionType = "launch", ActionPayload = "wt.exe" },
+                    new() { Id = "b8", Index = 7, Label = "Copy", Icon = "doc.on.doc", ColorHex = "#4F46E5", ActionType = "hotkey", ActionPayload = "Ctrl+C" },
+                    new() { Id = "b9", Index = 8, Label = "Paste", Icon = "doc.on.clipboard", ColorHex = "#7C3AED", ActionType = "hotkey", ActionPayload = "Ctrl+V" },
+                    new() { Id = "b10", Index = 9, Label = "Lock PC", Icon = "lock.fill", ColorHex = "#B91C1C", ActionType = "system", ActionPayload = "lock" }
+                }
+            },
+            new()
+            {
+                Id = "media",
+                Name = "Media & App",
+                Buttons = new List<DeckButton>
+                {
+                    new() { Id = "m1", Index = 0, Label = "Spotify", Icon = "music.note", ColorHex = "#16A34A", ActionType = "launch", ActionPayload = "spotify:" },
+                    new() { Id = "m2", Index = 1, Label = "YouTube", Icon = "play.rectangle.fill", ColorHex = "#DC2626", ActionType = "url", ActionPayload = "https://www.youtube.com" },
+                    new() { Id = "m3", Index = 2, Label = "Vol -10%", Icon = "speaker.wave.1.fill", ColorHex = "#475569", ActionType = "system", ActionPayload = "vol_down" },
+                    new() { Id = "m4", Index = 3, Label = "Vol +10%", Icon = "speaker.wave.3.fill", ColorHex = "#475569", ActionType = "system", ActionPayload = "vol_up" },
+                    new() { Id = "m5", Index = 4, Label = "G-Helper", Icon = "gauge.with.dots.needle.67percent", ColorHex = "#0891B2", ActionType = "system", ActionPayload = "focus_ghelper" }
+                }
+            }
+        }
+    };
+}

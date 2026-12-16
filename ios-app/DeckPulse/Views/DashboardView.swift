@@ -1,0 +1,606 @@
+import SwiftUI
+import UIKit
+
+struct DashboardView: View {
+    @EnvironmentObject var client: DeckSocketClient
+
+    @State private var activeSlideIndex: Int = 0
+    @State private var hardwareTab: Int = 0 // 0 = G-Helper, 1 = ATK Mouse
+    @State private var showPairingSheet = false
+    @State private var showMixerSheet = false
+
+    var body: some View {
+        VStack(spacing: 8) {
+            topStatusBar
+            HStack(spacing: 10) {
+                leftSidebar
+                    .frame(width: 245)
+                rightDeckArea
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(Color(hex: "#090D16").ignoresSafeArea())
+        .onAppear {
+            if client.pairingConfig == nil {
+                showPairingSheet = true
+            }
+            clampSlideIndex()
+        }
+        .onChange(of: slides.count) { _ in
+            clampSlideIndex()
+        }
+        .sheet(isPresented: $showPairingSheet) {
+            PairingSheet()
+                .environmentObject(client)
+        }
+        .sheet(isPresented: $showMixerSheet) {
+            VolumeMixerSheet()
+                .environmentObject(client)
+        }
+    }
+
+    // MARK: - Top PC Status Bar
+
+    private var topStatusBar: some View {
+        HStack(spacing: 8) {
+            Button(action: { showPairingSheet = true }) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(client.status.isConnected ? Color.green : Color.orange)
+                        .frame(width: 8, height: 8)
+                    Text(client.status.label)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color(hex: "#1E293B"))
+                .cornerRadius(8)
+            }
+
+            Spacer()
+
+            statusPill(
+                icon: "cpu",
+                title: "CPU",
+                value: "\(Int(client.pcTelemetry.cpuLoad))% · \(Int(client.pcTelemetry.cpuTemp))°",
+                accent: .cyan
+            )
+            statusPill(
+                icon: "rectangle.3.group",
+                title: "GPU",
+                value: "\(Int(client.pcTelemetry.gpuLoad))% · \(Int(client.pcTelemetry.gpuTemp))°",
+                accent: .purple
+            )
+            statusPill(
+                icon: "memorychip",
+                title: "RAM",
+                value: String(format: "%.1f/%.0fG", client.pcTelemetry.ramUsedGb, client.pcTelemetry.ramTotalGb),
+                accent: .green
+            )
+            statusPill(
+                icon: "internaldrive",
+                title: "Disk",
+                value: String(format: "%.0fG free", client.pcTelemetry.diskFreeGb),
+                accent: .blue
+            )
+            statusPill(
+                icon: client.pcTelemetry.isCharging ? "battery.100.bolt" : "battery.75",
+                title: "Pin",
+                value: client.pcTelemetry.powerWatts > 0
+                    ? "\(client.pcTelemetry.batteryPercent)% · \(Int(client.pcTelemetry.powerWatts))W"
+                    : "\(client.pcTelemetry.batteryPercent)%",
+                accent: client.pcTelemetry.isCharging ? .green : .yellow
+            )
+        }
+        .frame(height: 32)
+    }
+
+    private func statusPill(icon: String, title: String, value: String, accent: Color) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(accent)
+            Text(title)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundColor(.gray)
+            Text(value)
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .foregroundColor(.white)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(Color(hex: "#141B2D"))
+        .cornerRadius(7)
+    }
+
+    // MARK: - Left Sidebar (Media + G-Helper / ATK Mouse)
+
+    private var leftSidebar: some View {
+        VStack(spacing: 8) {
+            mediaPlayerCard
+            hardwareControlCard
+        }
+    }
+
+    private var mediaPlayerCard: some View {
+        VStack(spacing: 7) {
+            HStack(spacing: 8) {
+                albumArtView
+                    .frame(width: 44, height: 44)
+                    .cornerRadius(7)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(client.mediaState.title.isEmpty ? "Không có nhạc đang phát" : client.mediaState.title)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                    Text(client.mediaState.artist.isEmpty ? "Windows Media" : client.mediaState.artist)
+                        .font(.system(size: 11))
+                        .foregroundColor(.gray)
+                        .lineLimit(1)
+                }
+                Spacer()
+            }
+
+            // Seek bar
+            if client.mediaState.durationSec > 1 {
+                Slider(
+                    value: Binding(
+                        get: { client.mediaState.positionSec },
+                        set: { val in
+                            client.mediaState.positionSec = val
+                            client.sendMediaControl(command: "seek", value: val)
+                        }
+                    ),
+                    in: 0...max(client.mediaState.durationSec, 1)
+                )
+                .accentColor(.cyan)
+            }
+
+            // Transport controls
+            HStack(spacing: 18) {
+                Button(action: { client.sendMediaControl(command: "prev") }) {
+                    Image(systemName: "backward.fill")
+                        .font(.system(size: 15))
+                }
+                Button(action: { client.sendMediaControl(command: "play_pause") }) {
+                    Image(systemName: client.mediaState.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                        .font(.system(size: 26))
+                        .foregroundColor(.cyan)
+                }
+                Button(action: { client.sendMediaControl(command: "next") }) {
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: 15))
+                }
+            }
+            .foregroundColor(.white)
+
+            // Master Volume + Mixer Button
+            HStack(spacing: 6) {
+                Button(action: {
+                    let next = !client.mediaState.masterMuted
+                    client.mediaState.masterMuted = next
+                    client.setAudio(target: "master", volume: nil, muted: next)
+                }) {
+                    Image(systemName: client.mediaState.masterMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .font(.system(size: 13))
+                        .foregroundColor(client.mediaState.masterMuted ? .red : .white)
+                }
+
+                Slider(
+                    value: Binding(
+                        get: { Double(client.mediaState.masterVolume) },
+                        set: { val in
+                            client.mediaState.masterVolume = Float(val)
+                            client.setAudio(target: "master", volume: Float(val), muted: nil)
+                        }
+                    ),
+                    in: 0...1
+                )
+                .accentColor(.white)
+
+                Button(action: { showMixerSheet = true }) {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.cyan)
+                        .padding(6)
+                        .background(Color.white.opacity(0.08))
+                        .cornerRadius(6)
+                }
+            }
+        }
+        .padding(10)
+        .background(Color(hex: "#141B2D"))
+        .cornerRadius(12)
+    }
+
+    @ViewBuilder
+    private var albumArtView: some View {
+        if let b64 = client.mediaState.albumArtBase64,
+           let data = Data(base64Encoded: b64),
+           let uiImg = UIImage(data: data) {
+            Image(uiImage: uiImg)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+        } else {
+            ZStack {
+                Color(hex: "#1E293B")
+                Image(systemName: "music.note")
+                    .foregroundColor(.cyan)
+            }
+        }
+    }
+
+    private var hardwareControlCard: some View {
+        VStack(spacing: 8) {
+            Picker("Hardware", selection: $hardwareTab) {
+                Text("G-Helper").tag(0)
+                Text("ATK Mouse").tag(1)
+            }
+            .pickerStyle(SegmentedPickerStyle())
+
+            if hardwareTab == 0 {
+                ghelperSection
+            } else {
+                atkMouseSection
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .background(Color(hex: "#141B2D"))
+        .cornerRadius(12)
+    }
+
+    private var ghelperSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Circle()
+                    .fill(client.ghelper.running ? Color.green : Color.red)
+                    .frame(width: 7, height: 7)
+                Text(client.ghelper.running ? "G-Helper đang chạy" : "G-Helper chưa mở")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(.gray)
+                Spacer()
+            }
+
+            Text("Chế độ hiệu năng")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundColor(.gray)
+
+            HStack(spacing: 5) {
+                ForEach(["Silent", "Balanced", "Turbo"], id: \.self) { mode in
+                    let active = client.ghelper.performanceMode.caseInsensitiveCompare(mode) == .orderedSame
+                    Button(action: {
+                        client.ghelper.performanceMode = mode
+                        client.setGHelper(performanceMode: mode, chargeLimit: nil)
+                    }) {
+                        Text(mode)
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(active ? .black : .white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(active ? Color.cyan : Color(hex: "#1E293B"))
+                            .cornerRadius(7)
+                    }
+                }
+            }
+
+            Text("Giới hạn sạc pin: \(client.ghelper.chargeLimit)%")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundColor(.gray)
+
+            HStack(spacing: 5) {
+                ForEach([60, 80, 100], id: \.self) { limit in
+                    let active = client.ghelper.chargeLimit == limit
+                    Button(action: {
+                        client.ghelper.chargeLimit = limit
+                        client.setGHelper(performanceMode: nil, chargeLimit: limit)
+                    }) {
+                        Text("\(limit)%")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(active ? .black : .white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(active ? Color.green : Color(hex: "#1E293B"))
+                            .cornerRadius(7)
+                    }
+                }
+            }
+        }
+    }
+
+    private var atkMouseSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(client.mouse.name)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                Spacer()
+                Text(client.mouse.connectionMode)
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(.cyan)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.cyan.opacity(0.15))
+                    .cornerRadius(5)
+            }
+
+            HStack(spacing: 10) {
+                HStack(spacing: 4) {
+                    Image(systemName: client.mouse.isCharging ? "battery.100.bolt" : "battery.75")
+                        .foregroundColor(client.mouse.batteryPercent <= 20 ? .red : .green)
+                    Text("\(client.mouse.batteryPercent)%")
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .foregroundColor(.white)
+                }
+
+                Spacer()
+
+                Text("\(client.mouse.pollingRateHz) Hz")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundColor(.orange)
+
+                Text(client.mouse.isSleeping ? "Sleep" : (client.mouse.connected ? "Active" : "Offline"))
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(client.mouse.connected ? .green : .gray)
+            }
+
+            Text("DPI hiện tại: \(client.mouse.dpi)")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundColor(.gray)
+
+            HStack(spacing: 5) {
+                ForEach(Array(client.mouse.dpiStages.enumerated()), id: \.offset) { index, dpiVal in
+                    let active = client.mouse.dpi == dpiVal || client.mouse.dpiStage == index
+                    Button(action: {
+                        client.mouse.dpiStage = index
+                        client.mouse.dpi = dpiVal
+                        client.setMouseDpi(stage: index, dpi: dpiVal)
+                    }) {
+                        Text("\(dpiVal)")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundColor(active ? .black : .white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(active ? Color.orange : Color(hex: "#1E293B"))
+                            .cornerRadius(7)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Right Stream Deck Panel (Auto-Paginated Horizontal Swipe)
+
+    private var colCount: Int { max(client.deckConfig.columns, 3) }
+    private var rowCount: Int { max(client.deckConfig.rows, 2) }
+
+    private var slides: [DeckSlide] {
+        let perPage = colCount * rowCount
+        var result: [DeckSlide] = []
+
+        for page in client.deckConfig.pages {
+            let sorted = page.buttons.sorted(by: { $0.index < $1.index })
+            if sorted.isEmpty {
+                result.append(DeckSlide(
+                    id: "\(page.id)-0",
+                    pageId: page.id,
+                    pageName: page.name,
+                    subPageIndex: 0,
+                    subPageCount: 1,
+                    buttons: []
+                ))
+                continue
+            }
+
+            let chunks = stride(from: 0, to: sorted.count, by: perPage).map {
+                Array(sorted[$0..<min($0 + perPage, sorted.count)])
+            }
+            for (subIdx, chunk) in chunks.enumerated() {
+                result.append(DeckSlide(
+                    id: "\(page.id)-\(subIdx)",
+                    pageId: page.id,
+                    pageName: page.name,
+                    subPageIndex: subIdx,
+                    subPageCount: chunks.count,
+                    buttons: chunk
+                ))
+            }
+        }
+        return result
+    }
+
+    private var currentSlide: DeckSlide? {
+        guard !slides.isEmpty else { return nil }
+        let safeIdx = min(max(0, activeSlideIndex), slides.count - 1)
+        return slides[safeIdx]
+    }
+
+    private var rightDeckArea: some View {
+        VStack(spacing: 7) {
+            // Page tabs
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(client.deckConfig.pages) { page in
+                        let isSelected = currentSlide?.pageId == page.id
+                        let subLabel: String = {
+                            if isSelected, let cur = currentSlide, cur.subPageCount > 1 {
+                                return "\(page.name) · \(cur.subPageIndex + 1)/\(cur.subPageCount)"
+                            }
+                            return page.name
+                        }()
+                        Button(action: {
+                            if let targetIdx = slides.firstIndex(where: { $0.pageId == page.id }) {
+                                withAnimation(.easeInOut(duration: 0.22)) {
+                                    activeSlideIndex = targetIdx
+                                }
+                            }
+                        }) {
+                            Text(subLabel)
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(isSelected ? .black : .white)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 5)
+                                .background(isSelected ? Color.cyan : Color(hex: "#1E293B"))
+                                .cornerRadius(8)
+                        }
+                    }
+                }
+            }
+            .frame(height: 28)
+
+            // Swipeable Paged Grids
+            if !slides.isEmpty {
+                let gridColumns = Array(repeating: GridItem(.flexible(), spacing: 7), count: colCount)
+                let spacingY: CGFloat = 7
+
+                GeometryReader { geo in
+                    let tileHeight = max(60, (geo.size.height - CGFloat(rowCount - 1) * spacingY) / CGFloat(rowCount))
+                    TabView(selection: $activeSlideIndex) {
+                        ForEach(Array(slides.enumerated()), id: \.element.id) { idx, slide in
+                            LazyVGrid(columns: gridColumns, spacing: spacingY) {
+                                ForEach(slide.buttons) { btn in
+                                    DeckTileButton(button: btn, tileHeight: tileHeight) {
+                                        let generator = UIImpactFeedbackGenerator(style: .medium)
+                                        generator.impactOccurred()
+                                        client.pressDeckButton(pageId: slide.pageId, buttonId: btn.id)
+                                    }
+                                }
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .padding(.horizontal, 1)
+                            .tag(idx)
+                        }
+                    }
+                    .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
+                }
+
+                // Page dots indicator when more than 1 slide
+                if slides.count > 1 {
+                    HStack(spacing: 6) {
+                        ForEach(0..<slides.count, id: \.self) { idx in
+                            let active = idx == activeSlideIndex
+                            Button(action: {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    activeSlideIndex = idx
+                                }
+                            }) {
+                                if active {
+                                    Capsule()
+                                        .fill(Color.cyan)
+                                        .frame(width: 16, height: 5)
+                                } else {
+                                    Circle()
+                                        .fill(Color.white.opacity(0.28))
+                                        .frame(width: 5, height: 5)
+                                }
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                        }
+                    }
+                    .frame(height: 10)
+                }
+            } else {
+                Spacer()
+                Text("Đang chờ đồng bộ bố cục từ PC Companion...")
+                    .font(.system(size: 13))
+                    .foregroundColor(.gray)
+                Spacer()
+            }
+        }
+        .padding(10)
+        .background(Color(hex: "#141B2D"))
+        .cornerRadius(12)
+    }
+
+    private func clampSlideIndex() {
+        if slides.isEmpty {
+            activeSlideIndex = 0
+        } else if activeSlideIndex >= slides.count {
+            activeSlideIndex = slides.count - 1
+        }
+    }
+}
+
+private struct DeckSlide: Identifiable, Equatable {
+    let id: String
+    let pageId: String
+    let pageName: String
+    let subPageIndex: Int
+    let subPageCount: Int
+    let buttons: [DeckButton]
+}
+
+private struct DeckTileButton: View {
+    let button: DeckButton
+    let tileHeight: CGFloat
+    let action: () -> Void
+
+    @State private var isPressed = false
+
+    var body: some View {
+        Button(action: {
+            withAnimation(.easeOut(duration: 0.12)) { isPressed = true }
+            action()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                withAnimation(.easeIn(duration: 0.12)) { isPressed = false }
+            }
+        }) {
+            let baseColor = Color(hex: button.colorHex)
+            let hasAppIcon = appIconImage != nil
+            VStack(spacing: 5) {
+                if let uiImg = appIconImage {
+                    Image(uiImage: uiImg)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: min(tileHeight * 0.48, 36), height: min(tileHeight * 0.48, 36))
+                        .cornerRadius(7)
+                } else {
+                    Image(systemName: button.icon.isEmpty ? "bolt.fill" : button.icon)
+                        .font(.system(size: min(tileHeight * 0.28, 22), weight: .semibold))
+                        .foregroundColor(.white)
+                }
+
+                Text(button.label)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(.white)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: tileHeight)
+            .padding(.horizontal, 4)
+            .background(
+                LinearGradient(
+                    gradient: Gradient(colors: hasAppIcon
+                        ? [baseColor.opacity(0.85), Color(hex: "#0F172A").opacity(0.92)]
+                        : [baseColor.opacity(0.95), baseColor.opacity(0.65)]),
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .cornerRadius(12)
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(Color.white.opacity(0.22), lineWidth: 1)
+            )
+            .scaleEffect(isPressed ? 0.93 : 1.0)
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+
+    private var appIconImage: UIImage? {
+        guard let b64 = button.iconImageBase64,
+              !b64.isEmpty,
+              let data = Data(base64Encoded: b64) else {
+            return nil
+        }
+        return UIImage(data: data)
+    }
+}

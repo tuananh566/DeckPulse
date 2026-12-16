@@ -1,10 +1,6 @@
 name: Build iOS IPA
 
 on:
-  push:
-    paths:
-      - 'ios-app/**'
-      - '.github/workflows/build-ios.yml'
   workflow_dispatch:
     inputs:
       runner:

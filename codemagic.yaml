@@ -1,0 +1,74 @@
+workflows:
+  ios-unsigned-ipa:
+    name: DeckPulse iOS IPA
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+      cancel_previous_builds: true
+
+    environment:
+      xcode: latest
+
+    scripts:
+      - name: Install XcodeGen & Generate Xcode project
+        script: |
+          brew install xcodegen
+          cd ios-app
+          xcodegen generate
+
+      - name: Build unsigned iOS app
+        script: |
+          cd ios-app
+          xcodebuild \
+            -project DeckPulse.xcodeproj \
+            -scheme DeckPulse \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package DeckPulse.ipa
+        script: |
+          cd ios-app
+          rm -rf Payload DeckPulse.ipa
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/DeckPulse.app Payload/
+          zip -r DeckPulse.ipa Payload
+          rm -rf Payload
+
+      - name: Publish to GitHub Release (if GITHUB_TOKEN is set)
+        script: |
+          if [ -z "${GITHUB_TOKEN:-}" ]; then
+            echo "GITHUB_TOKEN not set in Codemagic env vars; skipping GitHub Release upload (IPA is still in Codemagic Artifacts)."
+            exit 0
+          fi
+
+          TAG="v1.0.${PROJECT_BUILD_NUMBER:-1}"
+          REPO="tuananh566/DeckPulse"
+          RESPONSE=$(curl -sS -X POST "https://api.github.com/repos/$REPO/releases" \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -d "{\"tag_name\":\"$TAG\",\"name\":\"DeckPulse iOS $TAG\",\"body\":\"Bản build Codemagic cho iPhone 7 Plus (iOS 15.0+). Tải DeckPulse.ipa và cài qua Sideloadly / AltStore / TrollStore.\",\"make_latest\":\"true\"}")
+
+          UPLOAD_URL=$(python3 -c 'import json,sys; d=json.loads(sys.stdin.read()); print(d.get("upload_url","").split("{")[0])' <<< "$RESPONSE")
+          if [ -z "$UPLOAD_URL" ]; then
+            echo "Failed to create GitHub release: $RESPONSE"
+            exit 1
+          fi
+
+          curl -sS -X POST "${UPLOAD_URL}?name=DeckPulse.ipa" \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Content-Type: application/octet-stream" \
+            --data-binary "@ios-app/DeckPulse.ipa"
+
+    artifacts:
+      - ios-app/DeckPulse.ipa

@@ -55,6 +55,7 @@ struct DashboardView: View {
                     }
             }
         }
+        .animation(.easeInOut(duration: 0.25), value: powerSaver.isStandByMode)
         .simultaneousGesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { _ in

@@ -19,10 +19,17 @@ final class PowerSaverManager: ObservableObject {
         }
     }
 
+    enum StandByOrigin: Equatable {
+        case none
+        case automatic
+        case manual
+    }
+
     @Published var isDimmed: Bool = false
     @Published var isStandByMode: Bool = false
+    @Published var standByOrigin: StandByOrigin = .none
 
-    private let dimAfterSeconds: TimeInterval = 45
+    private let dimAfterSeconds: TimeInterval = 300
     private let standByAfterSeconds: TimeInterval = 60
     private let dimBrightness: CGFloat = 0.10
 
@@ -55,14 +62,20 @@ final class PowerSaverManager: ObservableObject {
         }
     }
 
-    func enterStandBy() {
+    func enterStandBy(manual: Bool = true) {
         lastInteractionDate = Date()
+        standByOrigin = manual ? .manual : .automatic
         isStandByMode = true
     }
 
     func exitStandBy() {
         registerUserActivity()
+        standByOrigin = .none
         isStandByMode = false
+    }
+
+    func handleDimmedWakeTap() {
+        registerUserActivity()
     }
 
     func restoreBrightness() {
@@ -85,6 +98,11 @@ final class PowerSaverManager: ObservableObject {
     private func evaluateIdleState() {
         let elapsed = Date().timeIntervalSince(lastInteractionDate)
 
+        if autoStandByEnabled && !isStandByMode && elapsed >= standByAfterSeconds {
+            standByOrigin = .automatic
+            isStandByMode = true
+        }
+
         if autoDimEnabled && !isDimmed && elapsed >= dimAfterSeconds {
             let current = UIScreen.main.brightness
             if current > dimBrightness + 0.02 {
@@ -92,10 +110,6 @@ final class PowerSaverManager: ObservableObject {
                 UIScreen.main.brightness = dimBrightness
             }
             isDimmed = true
-        }
-
-        if autoStandByEnabled && !isStandByMode && elapsed >= standByAfterSeconds {
-            isStandByMode = true
         }
     }
 

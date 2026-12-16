@@ -49,7 +49,9 @@ struct DashboardView: View {
                     .ignoresSafeArea()
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        powerSaver.registerUserActivity()
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            powerSaver.handleDimmedWakeTap()
+                        }
                     }
             }
         }
@@ -104,16 +106,20 @@ struct DashboardView: View {
 
             Button(action: {
                 withAnimation(.easeInOut(duration: 0.2)) {
-                    powerSaver.enterStandBy()
+                    powerSaver.enterStandBy(manual: true)
                 }
             }) {
                 Image(systemName: "clock.fill")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(.cyan)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 6)
+                    .frame(width: 40, height: 32)
                     .background(Color(hex: "#1E293B"))
                     .cornerRadius(8)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color.cyan.opacity(0.35), lineWidth: 1)
+                    )
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PlainButtonStyle())
 

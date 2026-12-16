@@ -31,7 +31,7 @@ struct StandByClockMediaView: View {
         HStack(spacing: 14) {
             leftClockColumn
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            rightMediaColumn
+            rightColumn
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .padding(.horizontal, 14)
@@ -100,7 +100,7 @@ struct StandByClockMediaView: View {
                     HStack(spacing: 4) {
                         Image(systemName: powerSaver.autoDimEnabled ? "sun.min.fill" : "sun.max.fill")
                             .font(.system(size: 10, weight: .semibold))
-                        Text(powerSaver.autoDimEnabled ? "Auto-Dim 45s" : "Tắt Auto-Dim")
+                        Text(powerSaver.autoDimEnabled ? "Auto-Dim 5p" : "Tắt Auto-Dim")
                             .font(.system(size: 10, weight: .bold))
                     }
                     .foregroundColor(powerSaver.autoDimEnabled ? .cyan : .gray)
@@ -144,54 +144,60 @@ struct StandByClockMediaView: View {
         )
     }
 
-    // MARK: - Right Column: Full Media Player + Return Button
+    // MARK: - Right Column: Media Player Card + Large Stream Deck Return Button
 
-    private var rightMediaColumn: some View {
-        VStack(spacing: 12) {
+    private var rightColumn: some View {
+        VStack(spacing: 10) {
+            rightMediaCard
+
+            Button(action: {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    powerSaver.exitStandBy()
+                }
+            }) {
+                HStack(spacing: 8) {
+                    Image(systemName: "square.grid.2x2.fill")
+                        .font(.system(size: 16, weight: .bold))
+                    Text("Stream Deck")
+                        .font(.system(size: 15, weight: .bold))
+                }
+                .foregroundColor(.black)
+                .frame(maxWidth: .infinity)
+                .frame(height: 46)
+                .background(Color.cyan)
+                .cornerRadius(12)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PlainButtonStyle())
+        }
+    }
+
+    private var rightMediaCard: some View {
+        VStack(spacing: 9) {
             HStack {
                 Text("Đang phát trên PC")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundColor(.gray)
-
                 Spacer()
-
-                Button(action: {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        powerSaver.exitStandBy()
-                    }
-                }) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "square.grid.2x2.fill")
-                            .font(.system(size: 11, weight: .bold))
-                        Text("Stream Deck")
-                            .font(.system(size: 11, weight: .bold))
-                    }
-                    .foregroundColor(.black)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Color.cyan)
-                    .cornerRadius(8)
-                }
-                .buttonStyle(PlainButtonStyle())
             }
 
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 albumArtView
-                    .frame(width: 96, height: 96)
-                    .cornerRadius(14)
+                    .frame(width: 78, height: 78)
+                    .cornerRadius(12)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 14)
+                        RoundedRectangle(cornerRadius: 12)
                             .stroke(Color.white.opacity(0.14), lineWidth: 1)
                     )
 
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(client.mediaState.title.isEmpty ? "Chưa có nhạc đang phát" : client.mediaState.title)
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.system(size: 16, weight: .bold))
                         .foregroundColor(.white)
                         .lineLimit(2)
 
                     Text(client.mediaState.artist.isEmpty ? "Windows Media" : client.mediaState.artist)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundColor(.gray)
                         .lineLimit(1)
                 }
@@ -199,7 +205,7 @@ struct StandByClockMediaView: View {
             }
 
             if client.mediaState.durationSec > 1 {
-                VStack(spacing: 4) {
+                VStack(spacing: 3) {
                     Slider(
                         value: Binding(
                             get: { client.mediaState.positionSec },
@@ -224,20 +230,20 @@ struct StandByClockMediaView: View {
                 Spacer(minLength: 0)
             }
 
-            HStack(spacing: 34) {
+            HStack(spacing: 32) {
                 Button(action: { client.sendMediaControl(command: "prev") }) {
                     Image(systemName: "backward.fill")
-                        .font(.system(size: 22))
+                        .font(.system(size: 20))
                         .foregroundColor(.white)
                 }
                 Button(action: { client.sendMediaControl(command: "play_pause") }) {
                     Image(systemName: client.mediaState.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                        .font(.system(size: 44))
+                        .font(.system(size: 40))
                         .foregroundColor(.cyan)
                 }
                 Button(action: { client.sendMediaControl(command: "next") }) {
                     Image(systemName: "forward.fill")
-                        .font(.system(size: 22))
+                        .font(.system(size: 20))
                         .foregroundColor(.white)
                 }
             }
@@ -275,7 +281,8 @@ struct StandByClockMediaView: View {
                 }
             }
         }
-        .padding(14)
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(hex: "#0D1322"))
         .cornerRadius(16)
         .overlay(

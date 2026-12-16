@@ -110,9 +110,10 @@ struct DashboardView: View {
                 }
             }) {
                 Image(systemName: "clock.fill")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundColor(.cyan)
-                    .frame(width: 40, height: 32)
+                    .padding(.vertical, 5)
+                    .frame(width: 48)
                     .background(Color(hex: "#1E293B"))
                     .cornerRadius(8)
                     .overlay(

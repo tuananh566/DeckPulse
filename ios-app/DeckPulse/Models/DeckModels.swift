@@ -34,6 +34,11 @@ struct GpuTelemetryItem: Codable, Identifiable, Equatable {
     var fanRpm: Int = 0
 }
 
+struct BatteryPowerSample: Equatable {
+    var watts: Double
+    var state: String
+}
+
 struct PcTelemetry: Codable {
     var cpuLoad: Double = 0
     var cpuTemp: Double = 0

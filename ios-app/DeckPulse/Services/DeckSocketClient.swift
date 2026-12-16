@@ -41,7 +41,7 @@ final class DeckSocketClient: ObservableObject {
     @Published var gpuLoadHistories: [String: [Double]] = [:]
     @Published var gpuTempHistories: [String: [Double]] = [:]
     @Published var ramPercentHistory: [Double] = []
-    @Published var batteryWattsHistory: [Double] = []
+    @Published var batteryPowerHistory: [BatteryPowerSample] = []
 
     private var webSocketTask: URLSessionWebSocketTask?
     private var urlSession: URLSession?
@@ -191,7 +191,17 @@ final class DeckSocketClient: ObservableObject {
                 }
                 let ramPct = msg.pc.ramTotalGb > 0 ? (msg.pc.ramUsedGb / msg.pc.ramTotalGb * 100.0) : 0
                 appendHistory(&ramPercentHistory, value: ramPct)
-                appendHistory(&batteryWattsHistory, value: msg.pc.powerWatts)
+
+                let signedWatts: Double
+                switch msg.pc.batteryState {
+                case "charging":
+                    signedWatts = abs(msg.pc.powerWatts)
+                case "discharging":
+                    signedWatts = -abs(msg.pc.powerWatts)
+                default:
+                    signedWatts = 0.0
+                }
+                appendHistory(&batteryPowerHistory, value: BatteryPowerSample(watts: signedWatts, state: msg.pc.batteryState))
             }
         case "media_state":
             if let msg = try? decoder.decode(MediaStateMessage.self, from: data) {
@@ -256,7 +266,7 @@ final class DeckSocketClient: ObservableObject {
         ])
     }
 
-    private func appendHistory(_ array: inout [Double], value: Double) {
+    private func appendHistory<T>(_ array: inout [T], value: T) {
         array.append(value)
         if array.count > 60 {
             array.removeFirst(array.count - 60)

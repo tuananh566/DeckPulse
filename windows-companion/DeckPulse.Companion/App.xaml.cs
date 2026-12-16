@@ -60,7 +60,11 @@ public partial class App : Application
             return;
         }
 
-        ShowPairingWindow();
+        bool isAutostart = e.Args.Any(a => a.Equals("--autostart", StringComparison.OrdinalIgnoreCase));
+        if (!isAutostart)
+        {
+            ShowPairingWindow();
+        }
     }
 
     private void SetupTrayIcon()
@@ -69,12 +73,33 @@ public partial class App : Application
         _statusMenuItem = new Forms.ToolStripMenuItem("Trạng thái: 0 iPhone đang kết nối") { Enabled = false };
         var pairItem = new Forms.ToolStripMenuItem("Hiển thị mã QR ghép nối", null, (_, _) => Dispatcher.Invoke(ShowPairingWindow));
         var editItem = new Forms.ToolStripMenuItem("Chỉnh sửa bố cục Stream Deck", null, (_, _) => Dispatcher.Invoke(ShowLayoutEditor));
+        var autostartItem = new Forms.ToolStripMenuItem("Khởi động cùng Windows")
+        {
+            Checked = StartupTaskService.IsEnabled()
+        };
+        autostartItem.Click += (_, _) => Dispatcher.Invoke(() =>
+        {
+            bool next = !autostartItem.Checked;
+            if (StartupTaskService.SetEnabled(next, out var err))
+            {
+                autostartItem.Checked = next;
+            }
+            else
+            {
+                MessageBox.Show(
+                    $"Không thể cập nhật tác vụ khởi động cùng Windows:\n{err}",
+                    "DeckPulse Companion",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+        });
         var exitItem = new Forms.ToolStripMenuItem("Thoát DeckPulse", null, (_, _) => Dispatcher.Invoke(ExitApp));
 
         menu.Items.Add(_statusMenuItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add(pairItem);
         menu.Items.Add(editItem);
+        menu.Items.Add(autostartItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add(exitItem);
 

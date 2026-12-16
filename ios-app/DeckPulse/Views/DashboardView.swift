@@ -56,37 +56,38 @@ struct DashboardView: View {
     // MARK: - Top PC Status Bar
 
     private var topStatusBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 5) {
             Button(action: { showPairingSheet = true }) {
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     Circle()
                         .fill(client.status.isConnected ? Color.green : Color.orange)
-                        .frame(width: 8, height: 8)
+                        .frame(width: 7, height: 7)
                     Text(client.status.label)
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(.white)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 8)
                 .padding(.vertical, 5)
                 .background(Color(hex: "#1E293B"))
                 .cornerRadius(8)
             }
 
-            Spacer()
+            Spacer(minLength: 4)
 
             statusPill(
                 kind: .cpu,
                 icon: "cpu",
                 title: "CPU",
-                value: "\(Int(client.pcTelemetry.cpuLoad))% · \(Int(client.pcTelemetry.cpuTemp))°",
+                value: "\(Int(client.pcTelemetry.cpuLoad))% \(Int(client.pcTelemetry.cpuTemp))°",
                 accent: .cyan
             )
             statusPill(
                 kind: .gpu,
                 icon: "rectangle.3.group",
                 title: "GPU",
-                value: "\(Int(client.pcTelemetry.gpuLoad))% · \(Int(client.pcTelemetry.gpuTemp))°",
+                value: "\(Int(client.pcTelemetry.gpuLoad))% \(Int(client.pcTelemetry.gpuTemp))°",
                 accent: .purple
             )
             statusPill(
@@ -100,7 +101,7 @@ struct DashboardView: View {
                 kind: .disk,
                 icon: "internaldrive",
                 title: "Disk",
-                value: String(format: "%.0fG free", client.pcTelemetry.diskFreeGb),
+                value: String(format: "%.0fG", client.pcTelemetry.diskFreeGb),
                 accent: .blue
             )
             statusPill(
@@ -108,7 +109,7 @@ struct DashboardView: View {
                 icon: batteryPillIcon,
                 title: "Pin",
                 value: client.pcTelemetry.powerWatts > 0
-                    ? "\(client.pcTelemetry.batteryPercent)% · \(Int(client.pcTelemetry.powerWatts))W"
+                    ? "\(client.pcTelemetry.batteryPercent)% \(Int(client.pcTelemetry.powerWatts))W"
                     : "\(client.pcTelemetry.batteryPercent)%",
                 accent: batteryPillAccent
             )
@@ -138,19 +139,20 @@ struct DashboardView: View {
                 activeDetail = kind
             }
         }) {
-            HStack(spacing: 5) {
+            HStack(spacing: 3.5) {
                 Image(systemName: icon)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundColor(accent)
                 Text(title)
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: 9.5, weight: .medium))
                     .foregroundColor(.gray)
                 Text(value)
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                     .foregroundColor(.white)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 8)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 6)
             .padding(.vertical, 5)
             .background(Color(hex: "#141B2D"))
             .cornerRadius(7)
@@ -160,6 +162,7 @@ struct DashboardView: View {
             )
         }
         .buttonStyle(PlainButtonStyle())
+        .layoutPriority(1)
     }
 
     // MARK: - Left Sidebar (Media + G-Helper / ATK Mouse)

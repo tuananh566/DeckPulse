@@ -466,6 +466,7 @@ struct StatusDetailPopup: View {
         let stateColor: Color
         let chartColor: Color
         let timeStr: String
+        let signedWattText: String
 
         switch pc.batteryState {
         case "charging":
@@ -473,15 +474,18 @@ struct StatusDetailPopup: View {
             stateColor = .green
             chartColor = .green
             timeStr = "Đang nạp"
+            signedWattText = pc.powerWatts > 0 ? String(format: "+%.1f W", abs(pc.powerWatts)) : "0.0 W"
         case "plugged_in":
             stateLabel = "Cắm nguồn"
             stateColor = .cyan
-            chartColor = .green
+            chartColor = .cyan
             timeStr = "Đang giữ mức"
+            signedWattText = "0.0 W"
         default:
             stateLabel = "Đang xả"
             stateColor = .yellow
             chartColor = .yellow
+            signedWattText = pc.powerWatts > 0 ? String(format: "-%.1f W", abs(pc.powerWatts)) : "0.0 W"
             if let mins = pc.batteryRemainingMinutes, mins > 0 {
                 let h = mins / 60
                 let m = mins % 60
@@ -495,7 +499,7 @@ struct StatusDetailPopup: View {
             HStack(spacing: 8) {
                 metricBox(title: "Mức pin", value: "\(pc.batteryPercent)%", accent: stateColor)
                 metricBox(title: "Trạng thái", value: stateLabel, accent: stateColor)
-                metricBox(title: "Công suất", value: pc.powerWatts > 0 ? String(format: "%.1f W", pc.powerWatts) : "0.0 W", accent: chartColor)
+                metricBox(title: "Công suất", value: signedWattText, accent: chartColor)
                 metricBox(title: "Thời gian còn", value: timeStr, accent: .blue)
             }
 
@@ -517,12 +521,10 @@ struct StatusDetailPopup: View {
                 )
             }
 
-            SparklineCard(
-                title: "Công suất sạc / xả 60 giây gần nhất (W)",
-                valueText: pc.powerWatts > 0 ? String(format: "%.1f W", pc.powerWatts) : "0.0 W",
-                data: client.batteryWattsHistory,
-                fixedMax: nil,
-                accent: chartColor
+            BipolarBatteryChartCard(
+                samples: client.batteryPowerHistory,
+                currentText: signedWattText,
+                currentColor: chartColor
             )
         }
     }
@@ -664,6 +666,167 @@ private struct SparklineCard: View {
             let norm = min(max((val - minVal) / span, 0), 1)
             let y = size.height * (1.0 - CGFloat(norm))
             return CGPoint(x: x, y: y)
+        }
+    }
+}
+
+private struct BipolarBatteryChartCard: View {
+    let samples: [BatteryPowerSample]
+    let currentText: String
+    let currentColor: Color
+
+    private var axisMax: Double {
+        let maxAbs = samples.map { abs($0.watts) }.max() ?? 0
+        let padded = max(20.0, maxAbs * 1.15)
+        return ceil(padded / 5.0) * 5.0
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text("Công suất sạc / xả (60s)")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(.gray)
+
+                HStack(spacing: 6) {
+                    legendDot(color: .green, label: "+Sạc")
+                    legendDot(color: .cyan, label: "Cắm")
+                    legendDot(color: .yellow, label: "-Xả")
+                }
+
+                Spacer()
+
+                Text(currentText)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundColor(currentColor)
+            }
+
+            HStack(spacing: 6) {
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text("+\(Int(axisMax))W")
+                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                        .foregroundColor(.green.opacity(0.85))
+                    Spacer()
+                    Text("0W")
+                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                        .foregroundColor(.gray)
+                    Spacer()
+                    Text("-\(Int(axisMax))W")
+                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                        .foregroundColor(.yellow.opacity(0.85))
+                }
+                .frame(width: 36, height: 74)
+
+                GeometryReader { geo in
+                    let w = geo.size.width
+                    let h = geo.size.height
+                    let midY = h / 2.0
+
+                    ZStack {
+                        // Dashed 0W axis
+                        Path { p in
+                            p.move(to: CGPoint(x: 0, y: midY))
+                            p.addLine(to: CGPoint(x: w, y: midY))
+                        }
+                        .stroke(Color.white.opacity(0.24), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+
+                        if samples.count >= 2 && w > 0 && h > 0 {
+                            ForEach(1..<samples.count, id: \.self) { idx in
+                                let s0 = samples[idx - 1]
+                                let s1 = samples[idx]
+                                let x0 = w * CGFloat(idx - 1) / CGFloat(samples.count - 1)
+                                let x1 = w * CGFloat(idx) / CGFloat(samples.count - 1)
+                                let p0 = CGPoint(x: x0, y: yForWatts(s0.watts, midY: midY))
+                                let p1 = CGPoint(x: x1, y: yForWatts(s1.watts, midY: midY))
+
+                                if (s0.watts > 0 && s1.watts < 0) || (s0.watts < 0 && s1.watts > 0) {
+                                    let t = abs(s0.watts) / (abs(s0.watts) + abs(s1.watts))
+                                    let crossX = x0 + (x1 - x0) * CGFloat(t)
+                                    let crossPt = CGPoint(x: crossX, y: midY)
+                                    let c0 = colorForSample(s0)
+                                    let c1 = colorForSample(s1)
+
+                                    segmentFillPath(pStart: p0, pEnd: crossPt, midY: midY)
+                                        .fill(c0.opacity(0.28))
+                                    segmentLinePath(pStart: p0, pEnd: crossPt)
+                                        .stroke(c0, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+
+                                    segmentFillPath(pStart: crossPt, pEnd: p1, midY: midY)
+                                        .fill(c1.opacity(0.28))
+                                    segmentLinePath(pStart: crossPt, pEnd: p1)
+                                        .stroke(c1, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                                } else {
+                                    let segColor = colorForPair(s0, s1)
+                                    segmentFillPath(pStart: p0, pEnd: p1, midY: midY)
+                                        .fill(segColor.opacity(0.26))
+                                    segmentLinePath(pStart: p0, pEnd: p1)
+                                        .stroke(segColor, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                                }
+                            }
+                        } else {
+                            Text("Đang ghi dữ liệu...")
+                                .font(.system(size: 10))
+                                .foregroundColor(.gray)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                    }
+                }
+                .frame(height: 74)
+            }
+        }
+        .padding(9)
+        .background(Color(hex: "#141B2D"))
+        .cornerRadius(10)
+    }
+
+    private func legendDot(color: Color, label: String) -> some View {
+        HStack(spacing: 3) {
+            Circle()
+                .fill(color)
+                .frame(width: 6, height: 6)
+            Text(label)
+                .font(.system(size: 9, weight: .medium))
+                .foregroundColor(.gray)
+        }
+    }
+
+    private func yForWatts(_ watts: Double, midY: CGFloat) -> CGFloat {
+        let clamped = min(max(watts / axisMax, -1.0), 1.0)
+        return midY * (1.0 - CGFloat(clamped))
+    }
+
+    private func colorForSample(_ s: BatteryPowerSample) -> Color {
+        switch s.state {
+        case "charging": return .green
+        case "discharging": return .yellow
+        default: return .cyan
+        }
+    }
+
+    private func colorForPair(_ s0: BatteryPowerSample, _ s1: BatteryPowerSample) -> Color {
+        if s1.state == "charging" || s0.state == "charging" {
+            return (s0.watts > 0 || s1.watts > 0 || s1.state == "charging") ? .green : .cyan
+        }
+        if s1.state == "discharging" || s0.state == "discharging" {
+            return (s0.watts < 0 || s1.watts < 0 || s1.state == "discharging") ? .yellow : .cyan
+        }
+        return .cyan
+    }
+
+    private func segmentFillPath(pStart: CGPoint, pEnd: CGPoint, midY: CGFloat) -> Path {
+        Path { p in
+            p.move(to: CGPoint(x: pStart.x, y: midY))
+            p.addLine(to: pStart)
+            p.addLine(to: pEnd)
+            p.addLine(to: CGPoint(x: pEnd.x, y: midY))
+            p.closeSubpath()
+        }
+    }
+
+    private func segmentLinePath(pStart: CGPoint, pEnd: CGPoint) -> Path {
+        Path { p in
+            p.move(to: pStart)
+            p.addLine(to: pEnd)
         }
     }
 }

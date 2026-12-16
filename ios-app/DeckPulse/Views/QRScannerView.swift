@@ -1,3 +1,4 @@
+import AudioToolbox
 import AVFoundation
 import SwiftUI
 import UIKit
@@ -88,8 +89,9 @@ final class ScannerViewController: UIViewController {
         closeBtn.addTarget(self, action: #selector(didTapClose), for: .touchUpInside)
         view.addSubview(closeBtn)
 
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            self?.session.startRunning()
+        let captureSession = self.session
+        DispatchQueue.global(qos: .userInitiated).async {
+            captureSession.startRunning()
         }
     }
 
@@ -108,7 +110,7 @@ final class ScannerViewController: UIViewController {
 
     private func updateVideoOrientation() {
         guard let conn = previewLayer?.connection, conn.isVideoOrientationSupported else { return }
-        let orientation = UIApplication.shared.windows.first?.windowScene?.interfaceOrientation ?? .landscapeRight
+        let orientation = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.interfaceOrientation ?? .landscapeRight
         switch orientation {
         case .landscapeLeft:
             conn.videoOrientation = .landscapeLeft

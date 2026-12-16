@@ -8,6 +8,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.9"
+    SWIFT_STRICT_CONCURRENCY: minimal
     TARGETED_DEVICE_FAMILY: "1"
     IPHONEOS_DEPLOYMENT_TARGET: "15.0"
     MARKETING_VERSION: "1.0.0"
@@ -19,23 +20,25 @@ targets:
     platform: iOS
     sources:
       - path: DeckPulse
+    info:
+      path: DeckPulse/Info.plist
+      properties:
+        CFBundleDisplayName: DeckPulse
+        UIRequiresFullScreen: true
+        UIStatusBarHidden: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSCameraUsageDescription: "Quét mã QR từ DeckPulse Companion trên Windows để ghép nối."
+        NSLocalNetworkUsageDescription: "Kết nối realtime với DeckPulse Companion trên máy tính trong mạng LAN hoặc USB Hotspot."
+        NSBonjourServices:
+          - _deckpulse._tcp
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        UILaunchScreen:
+          UIColorName: ""
+          UIImageName: ""
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.deckpulse.ios
         PRODUCT_NAME: DeckPulse
-        INFOPLIST_VALUES:
-          CFBundleDisplayName: DeckPulse
-          UIRequiresFullScreen: true
-          UIStatusBarHidden: true
-          UISupportedInterfaceOrientations:
-            - UIInterfaceOrientationLandscapeLeft
-            - UIInterfaceOrientationLandscapeRight
-          NSCameraUsageDescription: "Quét mã QR từ DeckPulse Companion trên Windows để ghép nối."
-          NSLocalNetworkUsageDescription: "Kết nối realtime với DeckPulse Companion trên máy tính trong mạng LAN hoặc USB Hotspot."
-          NSBonjourServices:
-            - _deckpulse._tcp
-          NSAppTransportSecurity:
-            NSAllowsLocalNetworking: true
-          UILaunchScreen:
-            UIColorName: ""
-            UIImageName: ""

@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Network
 
@@ -16,9 +17,11 @@ final class BonjourBrowser: ObservableObject {
         self.browser = browser
 
         browser.browseResultsChangedHandler = { [weak self] results, _ in
-            for result in results {
-                if case .service(let name, _, _, _) = result.endpoint {
-                    self?.resolveEndpoint(result.endpoint, displayName: name)
+            Task { @MainActor [weak self] in
+                for result in results {
+                    if case .service(let name, _, _, _) = result.endpoint {
+                        self?.resolveEndpoint(result.endpoint, displayName: name)
+                    }
                 }
             }
         }

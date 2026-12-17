@@ -28,15 +28,24 @@ struct StandByClockMediaView: View {
     }()
 
     var body: some View {
-        HStack(spacing: 14) {
-            leftClockColumn
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            rightColumn
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        ZStack {
+            WallpaperBackgroundView(
+                image: client.effectiveStandByWallpaper,
+                fallbackColor: Color(hex: "#060911"),
+                scaleMode: client.effectiveStandByScaleMode,
+                dimOpacity: client.wallpaperConfig.dimOpacity,
+                blurRadius: client.wallpaperConfig.blurRadius
+            )
+
+            HStack(spacing: 14) {
+                leftClockColumn
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                rightColumn
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(Color(hex: "#060911").ignoresSafeArea())
     }
 
     // MARK: - Left Column: Large StandBy Clock + Eco Controls
@@ -79,11 +88,13 @@ struct StandByClockMediaView: View {
                             .foregroundColor(.white)
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
+                            .shadow(color: .black.opacity(hasStandByWallpaper ? 0.55 : 0), radius: 4, x: 0, y: 1)
 
                         Text(":\(Self.secondFormatter.string(from: now))")
                             .font(.system(size: 24, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                             .foregroundColor(.cyan.opacity(0.9))
+                            .shadow(color: .black.opacity(hasStandByWallpaper ? 0.55 : 0), radius: 3, x: 0, y: 1)
                     }
 
                     Text(Self.dateFormatter.string(from: now).capitalized)
@@ -136,11 +147,11 @@ struct StandByClockMediaView: View {
             }
         }
         .padding(14)
-        .background(Color(hex: "#0D1322"))
+        .background(cardSurfaceColor)
         .cornerRadius(16)
         .overlay(
             RoundedRectangle(cornerRadius: 16)
-                .stroke(Color.white.opacity(0.06), lineWidth: 1)
+                .stroke(cardBorderColor, lineWidth: 1)
         )
     }
 
@@ -265,12 +276,28 @@ struct StandByClockMediaView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(hex: "#0D1322"))
+        .background(cardSurfaceColor)
         .cornerRadius(16)
         .overlay(
             RoundedRectangle(cornerRadius: 16)
-                .stroke(Color.white.opacity(0.06), lineWidth: 1)
+                .stroke(cardBorderColor, lineWidth: 1)
         )
+    }
+
+    private var hasStandByWallpaper: Bool {
+        client.effectiveStandByWallpaper != nil
+    }
+
+    private var cardBgOpacity: Double {
+        hasStandByWallpaper ? min(max(0.10, client.wallpaperConfig.cardOpacity), 0.95) : 1.0
+    }
+
+    private var cardSurfaceColor: Color {
+        Color(hex: "#0D1322").opacity(cardBgOpacity)
+    }
+
+    private var cardBorderColor: Color {
+        Color.white.opacity(hasStandByWallpaper ? 0.16 : 0.06)
     }
 
     @ViewBuilder

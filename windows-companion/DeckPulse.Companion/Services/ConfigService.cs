@@ -1,4 +1,5 @@
 using System.IO;
+using System.Security.Cryptography;
 using System.Text.Json;
 using DeckPulse.Companion.Models;
 
@@ -11,6 +12,7 @@ public class ConfigService
         "DeckPulse");
 
     private static readonly string ConfigPath = Path.Combine(ConfigDir, "settings.json");
+    private static readonly string WallpapersDir = Path.Combine(ConfigDir, "wallpapers");
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -36,6 +38,7 @@ public class ConfigService
                         Settings.PairingToken = Guid.NewGuid().ToString("N");
                     if (Settings.Deck.Pages.Count == 0)
                         Settings.Deck = CreateDefaultDeck();
+                    Settings.Wallpaper ??= new WallpaperSettings();
                     return;
                 }
             }
@@ -66,6 +69,133 @@ public class ConfigService
         Settings.PairingToken = Guid.NewGuid().ToString("N");
         Save();
         return Settings.PairingToken;
+    }
+
+    public string? GetWallpaperFilePath(string slot)
+    {
+        var normalized = slot.Trim().ToLowerInvariant();
+        if (normalized is not ("main" or "standby"))
+            return null;
+
+        var wp = Settings.Wallpaper;
+        string? fileName = (normalized == "standby" && wp.UseSameForStandBy) || normalized == "main"
+            ? wp.MainFileName
+            : wp.StandbyFileName;
+
+        if (string.IsNullOrWhiteSpace(fileName))
+            return null;
+
+        var path = Path.Combine(WallpapersDir, fileName);
+        return File.Exists(path) ? path : null;
+    }
+
+    public string SetWallpaperFromFile(string slot, string sourcePath)
+    {
+        var normalized = slot.Trim().ToLowerInvariant();
+        if (normalized is not ("main" or "standby"))
+            throw new ArgumentException("Invalid wallpaper slot", nameof(slot));
+
+        Directory.CreateDirectory(WallpapersDir);
+        var ext = Path.GetExtension(sourcePath);
+        if (string.IsNullOrWhiteSpace(ext))
+            ext = ".img";
+
+        var destFileName = $"{normalized}_{Guid.NewGuid().ToString("N")[..8]}{ext.ToLowerInvariant()}";
+        var destPath = Path.Combine(WallpapersDir, destFileName);
+        File.Copy(sourcePath, destPath, overwrite: true);
+
+        byte[] hashBytes;
+        using (var fs = File.OpenRead(destPath))
+        {
+            hashBytes = SHA256.HashData(fs);
+        }
+        var hash = Convert.ToHexString(hashBytes).ToLowerInvariant();
+
+        var wp = Settings.Wallpaper;
+        string? previousFile = normalized == "main" ? wp.MainFileName : wp.StandbyFileName;
+
+        if (normalized == "main")
+        {
+            wp.MainFileName = destFileName;
+            wp.MainHash = hash;
+        }
+        else
+        {
+            wp.StandbyFileName = destFileName;
+            wp.StandbyHash = hash;
+        }
+
+        DeleteWallpaperFileBestEffort(previousFile);
+        return hash;
+    }
+
+    public void ClearWallpaper(string slot)
+    {
+        var normalized = slot.Trim().ToLowerInvariant();
+        var wp = Settings.Wallpaper;
+        if (normalized == "main")
+        {
+            DeleteWallpaperFileBestEffort(wp.MainFileName);
+            wp.MainFileName = null;
+            wp.MainHash = null;
+        }
+        else if (normalized == "standby")
+        {
+            DeleteWallpaperFileBestEffort(wp.StandbyFileName);
+            wp.StandbyFileName = null;
+            wp.StandbyHash = null;
+        }
+    }
+
+    public WallpaperConfigMessage BuildWallpaperConfigMessage()
+    {
+        var wp = Settings.Wallpaper;
+        var mainPath = !string.IsNullOrWhiteSpace(wp.MainFileName)
+            ? Path.Combine(WallpapersDir, wp.MainFileName)
+            : null;
+        string? mainHash = (mainPath != null && File.Exists(mainPath)) ? wp.MainHash : null;
+
+        var standbyPath = !string.IsNullOrWhiteSpace(wp.StandbyFileName)
+            ? Path.Combine(WallpapersDir, wp.StandbyFileName)
+            : null;
+        string? standbyHash = (standbyPath != null && File.Exists(standbyPath)) ? wp.StandbyHash : null;
+
+        return new WallpaperConfigMessage
+        {
+            MainHash = mainHash,
+            StandbyHash = wp.UseSameForStandBy ? mainHash : standbyHash,
+            UseSameForStandBy = wp.UseSameForStandBy,
+            MainScaleMode = wp.MainScaleMode,
+            StandbyScaleMode = wp.UseSameForStandBy ? wp.MainScaleMode : wp.StandbyScaleMode,
+            DimOpacity = Math.Clamp(wp.DimOpacity, 0.0, 0.85),
+            CardOpacity = Math.Clamp(wp.CardOpacity, 0.10, 0.95),
+            BlurRadius = Math.Clamp(wp.BlurRadius, 0.0, 20.0)
+        };
+    }
+
+    public static string GetMimeType(string filePath)
+    {
+        return Path.GetExtension(filePath).ToLowerInvariant() switch
+        {
+            ".png" => "image/png",
+            ".jpg" or ".jpeg" => "image/jpeg",
+            ".webp" => "image/webp",
+            ".heic" or ".heif" => "image/heic",
+            ".bmp" => "image/bmp",
+            _ => "application/octet-stream"
+        };
+    }
+
+    private static void DeleteWallpaperFileBestEffort(string? fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName)) return;
+        try
+        {
+            var path = Path.Combine(WallpapersDir, fileName);
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch { }
     }
 
     private static DeckConfigMessage CreateDefaultDeck() => new()

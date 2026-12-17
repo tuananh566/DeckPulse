@@ -157,9 +157,37 @@ public class DeckConfigMessage
     [JsonPropertyName("pages")] public List<DeckPage> Pages { get; set; } = new();
 }
 
+public class WallpaperConfigMessage
+{
+    [JsonPropertyName("type")] public string Type => "wallpaper_config";
+    [JsonPropertyName("mainHash")] public string? MainHash { get; set; }
+    [JsonPropertyName("standbyHash")] public string? StandbyHash { get; set; }
+    [JsonPropertyName("useSameForStandBy")] public bool UseSameForStandBy { get; set; } = true;
+    [JsonPropertyName("mainScaleMode")] public string MainScaleMode { get; set; } = "fill";
+    [JsonPropertyName("standbyScaleMode")] public string StandbyScaleMode { get; set; } = "fill";
+    [JsonPropertyName("dimOpacity")] public double DimOpacity { get; set; } = 0.25;
+    [JsonPropertyName("cardOpacity")] public double CardOpacity { get; set; } = 0.55;
+    [JsonPropertyName("blurRadius")] public double BlurRadius { get; set; } = 0.0;
+}
+
+public class WallpaperSettings
+{
+    public string? MainFileName { get; set; }
+    public string? MainHash { get; set; }
+    public string? StandbyFileName { get; set; }
+    public string? StandbyHash { get; set; }
+    public bool UseSameForStandBy { get; set; } = true;
+    public string MainScaleMode { get; set; } = "fill";
+    public string StandbyScaleMode { get; set; } = "fill";
+    public double DimOpacity { get; set; } = 0.25;
+    public double CardOpacity { get; set; } = 0.55;
+    public double BlurRadius { get; set; } = 0.0;
+}
+
 public class CompanionSettings
 {
     public int Port { get; set; } = 51820;
     public string PairingToken { get; set; } = Guid.NewGuid().ToString("N");
     public DeckConfigMessage Deck { get; set; } = new();
+    public WallpaperSettings Wallpaper { get; set; } = new();
 }

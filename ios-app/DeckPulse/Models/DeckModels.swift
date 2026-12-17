@@ -194,6 +194,33 @@ struct DeckConfigMessage: Codable {
     var pages: [DeckPage] = []
 }
 
+struct WallpaperConfigMessage: Codable, Equatable {
+    var type: String = "wallpaper_config"
+    var mainHash: String? = nil
+    var standbyHash: String? = nil
+    var useSameForStandBy: Bool = true
+    var mainScaleMode: String = "fill"
+    var standbyScaleMode: String = "fill"
+    var dimOpacity: Double = 0.25
+    var cardOpacity: Double = 0.55
+    var blurRadius: Double = 0.0
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        type = try c.decodeIfPresent(String.self, forKey: .type) ?? "wallpaper_config"
+        mainHash = try c.decodeIfPresent(String.self, forKey: .mainHash)
+        standbyHash = try c.decodeIfPresent(String.self, forKey: .standbyHash)
+        useSameForStandBy = try c.decodeIfPresent(Bool.self, forKey: .useSameForStandBy) ?? true
+        mainScaleMode = try c.decodeIfPresent(String.self, forKey: .mainScaleMode) ?? "fill"
+        standbyScaleMode = try c.decodeIfPresent(String.self, forKey: .standbyScaleMode) ?? "fill"
+        dimOpacity = try c.decodeIfPresent(Double.self, forKey: .dimOpacity) ?? 0.25
+        cardOpacity = try c.decodeIfPresent(Double.self, forKey: .cardOpacity) ?? 0.55
+        blurRadius = try c.decodeIfPresent(Double.self, forKey: .blurRadius) ?? 0.0
+    }
+}
+
 struct AuthResultMessage: Codable {
     var type: String
     var ok: Bool

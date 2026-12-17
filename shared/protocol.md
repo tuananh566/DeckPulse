@@ -138,6 +138,23 @@ Server response:
 }
 ```
 
+### `wallpaper_config` (pushed on connect & whenever edited in PC Layout Editor)
+```json
+{
+  "type": "wallpaper_config",
+  "mainHash": "sha256hex...",
+  "standbyHash": "sha256hex...",
+  "useSameForStandBy": true,
+  "mainScaleMode": "fill",
+  "standbyScaleMode": "fill",
+  "dimOpacity": 0.25,
+  "cardOpacity": 0.55,
+  "blurRadius": 0.0
+}
+```
+Full-resolution original image download (lossless binary, un-recompressed):
+- `GET http://<host>:<port>/wallpaper/{main|standby}?token=<pairing-token>`
+
 ## 3. iOS -> Server Commands
 
 - `deck_press`: `{ "type": "deck_press", "pageId": "main", "buttonId": "btn-1" }`

@@ -2,6 +2,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
 using DeckPulse.Companion.Models;
 using DeckPulse.Companion.Services;
 using Microsoft.Win32;
@@ -39,6 +41,11 @@ public partial class LayoutEditorWindow : Window
     private DeckPage? _selectedPage;
     private DeckButton? _selectedButton;
     private bool _suppressInspectorEvents;
+    private bool _suppressWallpaperEvents;
+    private string? _pendingMainSourcePath;
+    private bool _pendingMainCleared;
+    private string? _pendingStandbySourcePath;
+    private bool _pendingStandbyCleared;
 
     public LayoutEditorWindow(ConfigService config, WebSocketServerService server, ActionExecutorService executor)
     {
@@ -62,6 +69,8 @@ public partial class LayoutEditorWindow : Window
         PagesList.ItemsSource = _config.Settings.Deck.Pages;
         if (_config.Settings.Deck.Pages.Count > 0)
             PagesList.SelectedIndex = 0;
+
+        LoadWallpaperTabFromConfig();
     }
 
     private void OnGridDimensionChanged(object sender, SelectionChangedEventArgs e)
@@ -337,12 +346,279 @@ public partial class LayoutEditorWindow : Window
 
     private async void OnSaveAndSyncClick(object sender, RoutedEventArgs e)
     {
-        _config.Save();
-        await _server.BroadcastDeckConfigAsync();
-        SyncStatusText.Text = $"Đã lưu & đồng bộ lúc {DateTime.Now:HH:mm:ss}";
+        try
+        {
+            if (_pendingMainCleared)
+                _config.ClearWallpaper("main");
+            else if (!string.IsNullOrWhiteSpace(_pendingMainSourcePath) && File.Exists(_pendingMainSourcePath))
+                _config.SetWallpaperFromFile("main", _pendingMainSourcePath);
+
+            if (_pendingStandbyCleared)
+                _config.ClearWallpaper("standby");
+            else if (!string.IsNullOrWhiteSpace(_pendingStandbySourcePath) && File.Exists(_pendingStandbySourcePath))
+                _config.SetWallpaperFromFile("standby", _pendingStandbySourcePath);
+
+            var wp = _config.Settings.Wallpaper;
+            wp.UseSameForStandBy = UseSameWallpaperCheck.IsChecked == true;
+            wp.MainScaleMode = GetSelectedTag(MainScaleModeBox, "fill");
+            wp.StandbyScaleMode = GetSelectedTag(StandbyScaleModeBox, "fill");
+            wp.DimOpacity = Math.Round(DimOpacitySlider.Value / 100.0, 2);
+            wp.CardOpacity = Math.Round(CardOpacitySlider.Value / 100.0, 2);
+            wp.BlurRadius = Math.Round(BlurRadiusSlider.Value, 1);
+
+            _pendingMainSourcePath = null;
+            _pendingMainCleared = false;
+            _pendingStandbySourcePath = null;
+            _pendingStandbyCleared = false;
+
+            _config.Save();
+            await _server.BroadcastDeckConfigAsync();
+            await _server.BroadcastWallpaperConfigAsync();
+            RefreshWallpaperPreviews();
+            SyncStatusText.Text = $"Đã lưu & đồng bộ lúc {DateTime.Now:HH:mm:ss}";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Lỗi khi lưu hình nền:\n{ex.Message}", "DeckPulse Companion", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
+
+    // MARK: - Wallpaper Tab
+
+    private void LoadWallpaperTabFromConfig()
+    {
+        var wp = _config.Settings.Wallpaper;
+        _suppressWallpaperEvents = true;
+
+        UseSameWallpaperCheck.IsChecked = wp.UseSameForStandBy;
+        SelectComboByTag(MainScaleModeBox, wp.MainScaleMode);
+        SelectComboByTag(StandbyScaleModeBox, wp.StandbyScaleMode);
+
+        DimOpacitySlider.Value = Math.Clamp(Math.Round(wp.DimOpacity * 100.0), 0, 85);
+        CardOpacitySlider.Value = Math.Clamp(Math.Round(wp.CardOpacity * 100.0), 10, 95);
+        BlurRadiusSlider.Value = Math.Clamp(Math.Round(wp.BlurRadius), 0, 20);
+
+        _pendingMainSourcePath = null;
+        _pendingMainCleared = false;
+        _pendingStandbySourcePath = null;
+        _pendingStandbyCleared = false;
+
+        _suppressWallpaperEvents = false;
+        RefreshWallpaperPreviews();
+    }
+
+    private void OnChooseMainWallpaperClick(object sender, RoutedEventArgs e)
+    {
+        var path = PickWallpaperFile();
+        if (path == null) return;
+        _pendingMainSourcePath = path;
+        _pendingMainCleared = false;
+        RefreshWallpaperPreviews();
+    }
+
+    private void OnClearMainWallpaperClick(object sender, RoutedEventArgs e)
+    {
+        _pendingMainSourcePath = null;
+        _pendingMainCleared = true;
+        RefreshWallpaperPreviews();
+    }
+
+    private void OnChooseStandbyWallpaperClick(object sender, RoutedEventArgs e)
+    {
+        var path = PickWallpaperFile();
+        if (path == null) return;
+        _pendingStandbySourcePath = path;
+        _pendingStandbyCleared = false;
+        RefreshWallpaperPreviews();
+    }
+
+    private void OnClearStandbyWallpaperClick(object sender, RoutedEventArgs e)
+    {
+        _pendingStandbySourcePath = null;
+        _pendingStandbyCleared = true;
+        RefreshWallpaperPreviews();
+    }
+
+    private void OnWallpaperStyleChanged(object sender, EventArgs e)
+    {
+        if (!IsLoaded || _suppressWallpaperEvents) return;
+        RefreshWallpaperPreviews();
+    }
+
+    private void OnWallpaperSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsLoaded || _suppressWallpaperEvents) return;
+        RefreshWallpaperPreviews();
+    }
+
+    private void OnResetWallpaperStyleClick(object sender, RoutedEventArgs e)
+    {
+        _suppressWallpaperEvents = true;
+        DimOpacitySlider.Value = 25;
+        CardOpacitySlider.Value = 55;
+        BlurRadiusSlider.Value = 0;
+        _suppressWallpaperEvents = false;
+        RefreshWallpaperPreviews();
+    }
+
+    private void RefreshWallpaperPreviews()
+    {
+        bool useSame = UseSameWallpaperCheck.IsChecked == true;
+        double dimOpacity = Math.Clamp(DimOpacitySlider.Value / 100.0, 0.0, 0.85);
+        double cardOpacity = Math.Clamp(CardOpacitySlider.Value / 100.0, 0.10, 0.95);
+        double blurRadius = Math.Clamp(BlurRadiusSlider.Value, 0.0, 20.0);
+
+        DimOpacityValueText.Text = $"{(int)Math.Round(DimOpacitySlider.Value)}%";
+        CardOpacityValueText.Text = $"{(int)Math.Round(CardOpacitySlider.Value)}%";
+        BlurRadiusValueText.Text = $"{(int)Math.Round(BlurRadiusSlider.Value)} px";
+
+        // Resolve Main file path
+        string? mainPath = _pendingMainCleared
+            ? null
+            : (!string.IsNullOrWhiteSpace(_pendingMainSourcePath)
+                ? _pendingMainSourcePath
+                : _config.GetWallpaperFilePath("main"));
+
+        string mainScale = GetSelectedTag(MainScaleModeBox, "fill");
+        MainWallpaperPreviewImage.Source = LoadPreviewBitmap(mainPath);
+        MainWallpaperPreviewImage.Stretch = mainScale == "fit" ? Stretch.Uniform : Stretch.UniformToFill;
+        MainWallpaperBlurEffect.Radius = blurRadius;
+        MainWallpaperDimOverlay.Opacity = dimOpacity;
+        UpdatePreviewCardOpacity(MainWallpaperCardPreview, Color.FromRgb(20, 27, 45), mainPath != null ? cardOpacity : 0.96);
+        UpdatePreviewCardOpacity(MainWallpaperDeckPreview, Color.FromRgb(20, 27, 45), mainPath != null ? cardOpacity : 0.96);
+        MainWallpaperInfoText.Text = FormatWallpaperInfo(mainPath, _pendingMainSourcePath != null || _pendingMainCleared);
+
+        // StandBy panel state & preview
+        StandbyCustomPanel.Visibility = useSame ? Visibility.Collapsed : Visibility.Visible;
+        if (useSame)
+        {
+            StandbyWallpaperInfoText.Text = mainPath != null
+                ? "Đang dùng chung ảnh với màn hình chính"
+                : "Đang dùng chung với màn hình chính (nền tối mặc định)";
+        }
+        else
+        {
+            string? standbyPath = _pendingStandbyCleared
+                ? null
+                : (!string.IsNullOrWhiteSpace(_pendingStandbySourcePath)
+                    ? _pendingStandbySourcePath
+                    : GetSavedCustomStandbyPath());
+
+            string standbyScale = GetSelectedTag(StandbyScaleModeBox, "fill");
+            StandbyWallpaperPreviewImage.Source = LoadPreviewBitmap(standbyPath);
+            StandbyWallpaperPreviewImage.Stretch = standbyScale == "fit" ? Stretch.Uniform : Stretch.UniformToFill;
+            StandbyWallpaperBlurEffect.Radius = blurRadius;
+            StandbyWallpaperDimOverlay.Opacity = dimOpacity;
+            UpdatePreviewCardOpacity(StandbyWallpaperClockPreview, Color.FromRgb(13, 19, 34), standbyPath != null ? cardOpacity : 0.96);
+            UpdatePreviewCardOpacity(StandbyWallpaperMediaPreview, Color.FromRgb(13, 19, 34), standbyPath != null ? cardOpacity : 0.96);
+            StandbyWallpaperInfoText.Text = FormatWallpaperInfo(standbyPath, _pendingStandbySourcePath != null || _pendingStandbyCleared);
+        }
+    }
+
+    private string? GetSavedCustomStandbyPath()
+    {
+        var fileName = _config.Settings.Wallpaper.StandbyFileName;
+        if (string.IsNullOrWhiteSpace(fileName)) return null;
+        var dir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "DeckPulse",
+            "wallpapers");
+        var path = Path.Combine(dir, fileName);
+        return File.Exists(path) ? path : null;
+    }
+
+    private static string? PickWallpaperFile()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Chọn ảnh nền gốc (PNG, JPG, WebP, HEIC...)",
+            Filter = "Image files (*.png;*.jpg;*.jpeg;*.webp;*.heic;*.bmp)|*.png;*.jpg;*.jpeg;*.webp;*.heic;*.bmp|All files (*.*)|*.*"
+        };
+        return dlg.ShowDialog() == true ? dlg.FileName : null;
+    }
+
+    private static BitmapImage? LoadPreviewBitmap(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            return null;
+
+        try
+        {
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
+            bmp.DecodePixelWidth = 960;
+            bmp.UriSource = new Uri(path);
+            bmp.EndInit();
+            bmp.Freeze();
+            return bmp;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string FormatWallpaperInfo(string? path, bool isPending)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            return isPending ? "Sẽ xóa ảnh nền (chờ bấm Lưu & Đồng bộ)" : "Chưa đặt ảnh nền (dùng nền tối mặc định)";
+
+        try
+        {
+            var fi = new FileInfo(path);
+            double mb = fi.Length / (1024.0 * 1024.0);
+            string sizeStr = mb >= 1.0 ? $"{mb:F2} MB" : $"{Math.Max(1, fi.Length / 1024)} KB";
+            string dims = "";
+            try
+            {
+                using var fs = File.OpenRead(path);
+                var decoder = BitmapDecoder.Create(fs, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+                if (decoder.Frames.Count > 0)
+                {
+                    var frame = decoder.Frames[0];
+                    dims = $"{frame.PixelWidth}×{frame.PixelHeight} · ";
+                }
+            }
+            catch { }
+
+            var pendingNote = isPending ? " (chờ Lưu & Đồng bộ)" : "";
+            return $"{Path.GetFileName(path)} · {dims}{sizeStr}{pendingNote}";
+        }
+        catch
+        {
+            return Path.GetFileName(path);
+        }
+    }
+
+    private static void UpdatePreviewCardOpacity(Border border, Color baseColor, double opacity)
+    {
+        border.Background = new SolidColorBrush(baseColor) { Opacity = opacity };
+    }
+
+    private static string GetSelectedTag(ComboBox box, string fallback)
+    {
+        if (box.SelectedItem is ComboBoxItem item && item.Tag is string tag)
+            return tag;
+        return fallback;
+    }
+
+    private static void SelectComboByTag(ComboBox box, string? tag)
+    {
+        foreach (var obj in box.Items)
+        {
+            if (obj is ComboBoxItem item && string.Equals(item.Tag?.ToString(), tag, StringComparison.OrdinalIgnoreCase))
+            {
+                box.SelectedItem = item;
+                return;
+            }
+        }
+        if (box.Items.Count > 0)
+            box.SelectedIndex = 0;
+    }
 
     private static Brush ParseBrush(string hex)
     {

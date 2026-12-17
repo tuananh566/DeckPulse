@@ -21,17 +21,26 @@ struct DashboardView: View {
                 .environmentObject(client)
                 .transition(.opacity)
             } else {
-                VStack(spacing: 8) {
-                    topStatusBar
-                    HStack(spacing: 10) {
-                        leftSidebar
-                            .frame(width: 245)
-                        rightDeckArea
+                ZStack {
+                    WallpaperBackgroundView(
+                        image: client.effectiveMainWallpaper,
+                        fallbackColor: Color(hex: "#090D16"),
+                        scaleMode: client.effectiveMainScaleMode,
+                        dimOpacity: client.wallpaperConfig.dimOpacity,
+                        blurRadius: client.wallpaperConfig.blurRadius
+                    )
+
+                    VStack(spacing: 8) {
+                        topStatusBar
+                        HStack(spacing: 10) {
+                            leftSidebar
+                                .frame(width: 245)
+                            rightDeckArea
+                        }
                     }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(Color(hex: "#090D16").ignoresSafeArea())
 
                 if let detail = activeDetail {
                     StatusDetailPopup(kind: detail) {
@@ -96,7 +105,7 @@ struct DashboardView: View {
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
-                .background(Color(hex: "#1E293B"))
+                .background(pillSurfaceColor)
                 .cornerRadius(8)
             }
 
@@ -110,7 +119,7 @@ struct DashboardView: View {
                     .foregroundColor(.cyan)
                     .padding(.vertical, 5)
                     .frame(width: 115)
-                    .background(Color(hex: "#1E293B"))
+                    .background(pillSurfaceColor)
                     .cornerRadius(8)
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
@@ -200,11 +209,11 @@ struct DashboardView: View {
             .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 6)
             .padding(.vertical, 5)
-            .background(Color(hex: "#141B2D"))
+            .background(cardSurfaceColor)
             .cornerRadius(7)
             .overlay(
                 RoundedRectangle(cornerRadius: 7)
-                    .stroke(activeDetail == kind ? accent.opacity(0.8) : Color.white.opacity(0.06), lineWidth: 1)
+                    .stroke(activeDetail == kind ? accent.opacity(0.8) : cardBorderColor, lineWidth: 1)
             )
         }
         .buttonStyle(PlainButtonStyle())
@@ -300,8 +309,12 @@ struct DashboardView: View {
             }
         }
         .padding(10)
-        .background(Color(hex: "#141B2D"))
+        .background(cardSurfaceColor)
         .cornerRadius(12)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(cardBorderColor, lineWidth: 1)
+        )
     }
 
     @ViewBuilder
@@ -355,8 +368,12 @@ struct DashboardView: View {
             .frame(height: 10)
         }
         .padding(10)
-        .background(Color(hex: "#141B2D"))
+        .background(cardSurfaceColor)
         .cornerRadius(12)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(cardBorderColor, lineWidth: 1)
+        )
     }
 
     private var ghelperSection: some View {
@@ -575,7 +592,7 @@ struct DashboardView: View {
                         ForEach(Array(slides.enumerated()), id: \.element.id) { idx, slide in
                             LazyVGrid(columns: gridColumns, spacing: spacingY) {
                                 ForEach(slide.buttons) { btn in
-                                    DeckTileButton(button: btn, tileHeight: tileHeight) {
+                                    DeckTileButton(button: btn, tileHeight: tileHeight, hasWallpaper: hasMainWallpaper) {
                                         let generator = UIImpactFeedbackGenerator(style: .medium)
                                         generator.impactOccurred()
                                         client.pressDeckButton(pageId: slide.pageId, buttonId: btn.id)
@@ -624,8 +641,32 @@ struct DashboardView: View {
             }
         }
         .padding(10)
-        .background(Color(hex: "#141B2D"))
+        .background(cardSurfaceColor)
         .cornerRadius(12)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(cardBorderColor, lineWidth: 1)
+        )
+    }
+
+    private var hasMainWallpaper: Bool {
+        client.effectiveMainWallpaper != nil
+    }
+
+    private var cardBgOpacity: Double {
+        hasMainWallpaper ? min(max(0.10, client.wallpaperConfig.cardOpacity), 0.95) : 1.0
+    }
+
+    private var cardSurfaceColor: Color {
+        Color(hex: "#141B2D").opacity(cardBgOpacity)
+    }
+
+    private var pillSurfaceColor: Color {
+        Color(hex: "#1E293B").opacity(hasMainWallpaper ? max(0.35, cardBgOpacity) : 1.0)
+    }
+
+    private var cardBorderColor: Color {
+        Color.white.opacity(hasMainWallpaper ? 0.14 : 0.06)
     }
 
     private func clampSlideIndex() {
@@ -649,6 +690,7 @@ private struct DeckSlide: Identifiable, Equatable {
 private struct DeckTileButton: View {
     let button: DeckButton
     let tileHeight: CGFloat
+    let hasWallpaper: Bool
     let action: () -> Void
 
     @State private var isPressed = false
@@ -689,8 +731,8 @@ private struct DeckTileButton: View {
             .background(
                 LinearGradient(
                     gradient: Gradient(colors: hasAppIcon
-                        ? [baseColor.opacity(0.85), Color(hex: "#0F172A").opacity(0.92)]
-                        : [baseColor.opacity(0.95), baseColor.opacity(0.65)]),
+                        ? [baseColor.opacity(hasWallpaper ? 0.84 : 0.85), Color(hex: "#0F172A").opacity(hasWallpaper ? 0.82 : 0.92)]
+                        : [baseColor.opacity(hasWallpaper ? 0.88 : 0.95), baseColor.opacity(hasWallpaper ? 0.58 : 0.65)]),
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )

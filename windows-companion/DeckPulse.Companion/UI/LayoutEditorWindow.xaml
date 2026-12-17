@@ -6,6 +6,39 @@
         WindowStartupLocation="CenterScreen"
         Background="#0F172A"
         Foreground="#F8FAFC">
+    <Window.Resources>
+        <Style TargetType="TabControl">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0,8,0,0"/>
+        </Style>
+        <Style TargetType="TabItem">
+            <Setter Property="Foreground" Value="#94A3B8"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="14,7"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="TabBorder" Background="#1E293B" BorderBrush="#334155" BorderThickness="1"
+                                CornerRadius="8" Margin="0,0,8,4" Padding="{TemplateBinding Padding}" Cursor="Hand">
+                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="TabBorder" Property="Background" Value="#0284C7"/>
+                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="#38BDF8"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="#38BDF8"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -37,13 +70,16 @@
             </StackPanel>
         </DockPanel>
 
-        <!-- 3-Column Body -->
-        <Grid Grid.Row="1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="200"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="300"/>
-            </Grid.ColumnDefinitions>
+        <!-- Main TabControl -->
+        <TabControl x:Name="MainTabControl" Grid.Row="1">
+            <TabItem Header="Bố cục Stream Deck">
+                <!-- 3-Column Body -->
+                <Grid Margin="0,4,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="200"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="300"/>
+                    </Grid.ColumnDefinitions>
 
             <!-- Left: Pages -->
             <Border Grid.Column="0" Background="#1E293B" CornerRadius="10" Padding="10" Margin="0,0,10,0">
@@ -180,7 +216,185 @@
                     <Button Content="▶ Chạy thử nút này" Click="OnTestActionClick" Padding="10,7" Background="#0284C7" Foreground="#FFF" BorderThickness="0" FontWeight="SemiBold"/>
                 </StackPanel>
             </Border>
-        </Grid>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="Hình nền iPhone">
+                <Grid Margin="0,4,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="330"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Left: Main & StandBy Wallpaper Previews -->
+                    <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" Margin="0,0,10,0">
+                        <StackPanel>
+                            <!-- Card 1: Main Screen -->
+                            <Border Background="#1E293B" CornerRadius="10" Padding="12" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                            <TextBlock Text="Hiển thị:" VerticalAlignment="Center" Foreground="#94A3B8" FontSize="12" Margin="0,0,6,0"/>
+                                            <ComboBox x:Name="MainScaleModeBox" Width="130" SelectionChanged="OnWallpaperStyleChanged">
+                                                <ComboBoxItem Content="Phủ kín (Fill)" Tag="fill"/>
+                                                <ComboBoxItem Content="Vừa khung (Fit)" Tag="fit"/>
+                                            </ComboBox>
+                                            <Button Content="Chọn ảnh..." Click="OnChooseMainWallpaperClick" Padding="10,5" Margin="8,0,6,0" Background="#0284C7" Foreground="#FFF" BorderThickness="0" FontWeight="SemiBold"/>
+                                            <Button Content="Xóa nền" Click="OnClearMainWallpaperClick" Padding="10,5" Background="#991B1B" Foreground="#FFF" BorderThickness="0"/>
+                                        </StackPanel>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Màn hình chính (Stream Deck)" FontWeight="SemiBold" FontSize="14" Foreground="#E2E8F0"/>
+                                            <TextBlock x:Name="MainWallpaperInfoText" Text="Chưa đặt ảnh nền (dùng nền tối mặc định)" FontSize="11" Foreground="#94A3B8"/>
+                                        </StackPanel>
+                                    </DockPanel>
+
+                                    <Border Background="#090D16" CornerRadius="8" BorderBrush="#334155" BorderThickness="1" Height="175" ClipToBounds="True">
+                                        <Grid>
+                                            <Image x:Name="MainWallpaperPreviewImage" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality">
+                                                <Image.Effect>
+                                                    <BlurEffect x:Name="MainWallpaperBlurEffect" Radius="0"/>
+                                                </Image.Effect>
+                                            </Image>
+                                            <Rectangle x:Name="MainWallpaperDimOverlay" Fill="#000000" Opacity="0.25"/>
+                                            <Grid Margin="10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="125"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border x:Name="MainWallpaperCardPreview" Grid.Column="0" CornerRadius="8" Padding="8" Margin="0,0,8,0"
+                                                        BorderBrush="#33FFFFFF" BorderThickness="1">
+                                                    <Border.Background>
+                                                        <SolidColorBrush Color="#141B2D" Opacity="0.55"/>
+                                                    </Border.Background>
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <TextBlock Text="Media Player" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                                        <TextBlock Text="G-Helper · ATK" FontSize="10" Foreground="#CBD5E1" Margin="0,3,0,0"/>
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border x:Name="MainWallpaperDeckPreview" Grid.Column="1" CornerRadius="8" Padding="8"
+                                                        BorderBrush="#33FFFFFF" BorderThickness="1">
+                                                    <Border.Background>
+                                                        <SolidColorBrush Color="#141B2D" Opacity="0.55"/>
+                                                    </Border.Background>
+                                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                        <TextBlock Text="Lưới nút Stream Deck (Glass)" FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0" HorizontalAlignment="Center"/>
+                                                        <TextBlock Text="Xem trước độ mờ &amp; độ tối trên iPhone 7 Plus" FontSize="10" Foreground="#94A3B8" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </Grid>
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Card 2: StandBy Screen -->
+                            <Border Background="#1E293B" CornerRadius="10" Padding="12">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <CheckBox x:Name="UseSameWallpaperCheck" DockPanel.Dock="Right" VerticalAlignment="Center"
+                                                  Content="Dùng chung ảnh màn hình chính" Foreground="#38BDF8" FontWeight="SemiBold"
+                                                  Checked="OnWallpaperStyleChanged" Unchecked="OnWallpaperStyleChanged"/>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Màn hình chờ StandBy (Đồng hồ &amp; Media)" FontWeight="SemiBold" FontSize="14" Foreground="#E2E8F0"/>
+                                            <TextBlock x:Name="StandbyWallpaperInfoText" Text="Đang dùng chung ảnh với màn hình chính" FontSize="11" Foreground="#94A3B8"/>
+                                        </StackPanel>
+                                    </DockPanel>
+
+                                    <StackPanel x:Name="StandbyCustomPanel">
+                                        <DockPanel Margin="0,0,0,8">
+                                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                                <TextBlock Text="Hiển thị:" VerticalAlignment="Center" Foreground="#94A3B8" FontSize="12" Margin="0,0,6,0"/>
+                                                <ComboBox x:Name="StandbyScaleModeBox" Width="130" SelectionChanged="OnWallpaperStyleChanged">
+                                                    <ComboBoxItem Content="Phủ kín (Fill)" Tag="fill"/>
+                                                    <ComboBoxItem Content="Vừa khung (Fit)" Tag="fit"/>
+                                                </ComboBox>
+                                                <Button Content="Chọn ảnh..." Click="OnChooseStandbyWallpaperClick" Padding="10,5" Margin="8,0,6,0" Background="#0284C7" Foreground="#FFF" BorderThickness="0" FontWeight="SemiBold"/>
+                                                <Button Content="Xóa nền" Click="OnClearStandbyWallpaperClick" Padding="10,5" Background="#991B1B" Foreground="#FFF" BorderThickness="0"/>
+                                            </StackPanel>
+                                            <TextBlock Text="Ảnh riêng cho màn hình StandBy:" VerticalAlignment="Center" Foreground="#94A3B8" FontSize="12"/>
+                                        </DockPanel>
+
+                                        <Border Background="#060911" CornerRadius="8" BorderBrush="#334155" BorderThickness="1" Height="165" ClipToBounds="True">
+                                            <Grid>
+                                                <Image x:Name="StandbyWallpaperPreviewImage" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality">
+                                                    <Image.Effect>
+                                                        <BlurEffect x:Name="StandbyWallpaperBlurEffect" Radius="0"/>
+                                                    </Image.Effect>
+                                                </Image>
+                                                <Rectangle x:Name="StandbyWallpaperDimOverlay" Fill="#000000" Opacity="0.25"/>
+                                                <Grid Margin="10">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border x:Name="StandbyWallpaperClockPreview" Grid.Column="0" CornerRadius="8" Padding="8" Margin="0,0,6,0"
+                                                            BorderBrush="#33FFFFFF" BorderThickness="1">
+                                                        <Border.Background>
+                                                            <SolidColorBrush Color="#0D1322" Opacity="0.55"/>
+                                                        </Border.Background>
+                                                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                            <TextBlock Text="05:23" FontSize="24" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center"/>
+                                                            <TextBlock Text="StandBy Clock" FontSize="10" Foreground="#CBD5E1" HorizontalAlignment="Center"/>
+                                                        </StackPanel>
+                                                    </Border>
+                                                    <Border x:Name="StandbyWallpaperMediaPreview" Grid.Column="1" CornerRadius="8" Padding="8" Margin="6,0,0,0"
+                                                            BorderBrush="#33FFFFFF" BorderThickness="1">
+                                                        <Border.Background>
+                                                            <SolidColorBrush Color="#0D1322" Opacity="0.55"/>
+                                                        </Border.Background>
+                                                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                            <TextBlock Text="Đang phát trên PC" FontSize="11" FontWeight="SemiBold" Foreground="#E2E8F0" HorizontalAlignment="Center"/>
+                                                            <TextBlock Text="Media + Stream Deck" FontSize="10" Foreground="#94A3B8" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </Grid>
+                                            </Grid>
+                                        </Border>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- Right: Style Sliders -->
+                    <Border Grid.Column="1" Background="#1E293B" CornerRadius="10" Padding="14">
+                        <StackPanel>
+                            <TextBlock Text="Tùy chỉnh hiển thị trên iPhone" FontWeight="SemiBold" FontSize="15" Foreground="#E2E8F0" Margin="0,0,0,14"/>
+
+                            <DockPanel Margin="0,0,0,4">
+                                <TextBlock x:Name="DimOpacityValueText" DockPanel.Dock="Right" Text="25%" Foreground="#38BDF8" FontWeight="Bold" FontSize="12"/>
+                                <TextBlock Text="Làm tối nền (Dim)" Foreground="#CBD5E1" FontSize="12"/>
+                            </DockPanel>
+                            <Slider x:Name="DimOpacitySlider" Minimum="0" Maximum="85" Value="25" TickFrequency="1" IsSnapToTickEnabled="True"
+                                    ValueChanged="OnWallpaperSliderChanged" Margin="0,0,0,14"/>
+
+                            <DockPanel Margin="0,0,0,4">
+                                <TextBlock x:Name="CardOpacityValueText" DockPanel.Dock="Right" Text="55%" Foreground="#38BDF8" FontWeight="Bold" FontSize="12"/>
+                                <TextBlock Text="Độ đậm khung kính (Glass Opacity)" Foreground="#CBD5E1" FontSize="12"/>
+                            </DockPanel>
+                            <Slider x:Name="CardOpacitySlider" Minimum="10" Maximum="95" Value="55" TickFrequency="1" IsSnapToTickEnabled="True"
+                                    ValueChanged="OnWallpaperSliderChanged" Margin="0,0,0,14"/>
+
+                            <DockPanel Margin="0,0,0,4">
+                                <TextBlock x:Name="BlurRadiusValueText" DockPanel.Dock="Right" Text="0 px" Foreground="#38BDF8" FontWeight="Bold" FontSize="12"/>
+                                <TextBlock Text="Làm mờ hậu cảnh (Blur)" Foreground="#CBD5E1" FontSize="12"/>
+                            </DockPanel>
+                            <Slider x:Name="BlurRadiusSlider" Minimum="0" Maximum="20" Value="0" TickFrequency="1" IsSnapToTickEnabled="True"
+                                    ValueChanged="OnWallpaperSliderChanged" Margin="0,0,0,16"/>
+
+                            <Button Content="Khôi phục mặc định (25% / 55% / 0)" Click="OnResetWallpaperStyleClick"
+                                    Padding="10,7" Background="#334155" Foreground="#F8FAFC" BorderThickness="0" Margin="0,0,0,16"/>
+
+                            <Border Background="#0F172A" CornerRadius="8" Padding="10" BorderBrush="#334155" BorderThickness="1">
+                                <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="#94A3B8" LineHeight="18">
+                                    • Ảnh được truyền nguyên file gốc 100% không nén qua HTTP nội bộ (PNG/JPG/WebP/HEIC) và lưu cache trên iPhone.&#x0a;• Bấm "💾 Lưu &amp; Đồng bộ lên iPhone" bên dưới để áp dụng bố cục &amp; hình nền sang điện thoại.
+                                </TextBlock>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+        </TabControl>
 
         <!-- Footer -->
         <DockPanel Grid.Row="2" Margin="0,12,0,0">

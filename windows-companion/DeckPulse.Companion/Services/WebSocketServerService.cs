@@ -79,6 +79,7 @@ public sealed class WebSocketServerService : IAsyncDisposable
 
         _app.Map("/ws", HandleWebSocketAsync);
         _app.MapGet("/health", () => Results.Ok(new { status = "ok", pcName = Environment.MachineName }));
+        _app.MapGet("/wallpaper/{slot}", HandleWallpaperDownload);
 
         await _app.StartAsync(_cts.Token);
         _broadcastTask = Task.Run(() => BroadcastLoopAsync(_cts.Token));
@@ -144,6 +145,7 @@ public sealed class WebSocketServerService : IAsyncDisposable
 
             // Push initial config + states right after authentication
             await SendToClientAsync(client, JsonSerializer.Serialize(_config.Settings.Deck, JsonOptions));
+            await SendToClientAsync(client, JsonSerializer.Serialize(_config.BuildWallpaperConfigMessage(), JsonOptions));
             await SendToClientAsync(client, BuildTelemetryJson());
             await SendToClientAsync(client, await BuildMediaJsonAsync());
 
@@ -303,10 +305,35 @@ public sealed class WebSocketServerService : IAsyncDisposable
         }
     }
 
+    private IResult HandleWallpaperDownload(HttpContext context, string slot)
+    {
+        var token = context.Request.Query["token"].ToString();
+        if (!string.Equals(token, _config.Settings.PairingToken, StringComparison.Ordinal))
+            return Results.Unauthorized();
+
+        var normalized = slot.Trim().ToLowerInvariant();
+        if (normalized is not ("main" or "standby"))
+            return Results.BadRequest();
+
+        var filePath = _config.GetWallpaperFilePath(normalized);
+        if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
+            return Results.NotFound();
+
+        context.Response.Headers["Cache-Control"] = "no-store";
+        return Results.File(filePath, ConfigService.GetMimeType(filePath));
+    }
+
     public async Task BroadcastDeckConfigAsync()
     {
         if (_clients.IsEmpty) return;
         var json = JsonSerializer.Serialize(_config.Settings.Deck, JsonOptions);
+        await BroadcastAsync(json);
+    }
+
+    public async Task BroadcastWallpaperConfigAsync()
+    {
+        if (_clients.IsEmpty) return;
+        var json = JsonSerializer.Serialize(_config.BuildWallpaperConfigMessage(), JsonOptions);
         await BroadcastAsync(json);
     }
 

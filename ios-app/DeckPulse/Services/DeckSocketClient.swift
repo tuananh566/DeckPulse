@@ -32,7 +32,26 @@ final class DeckSocketClient: ObservableObject {
     @Published var mediaState = MediaStateMessage()
     @Published var albumArtImage: UIImage? = nil
     @Published var deckConfig = DeckConfigMessage()
+    @Published var wallpaperConfig = WallpaperStore.loadConfig()
+    @Published var mainWallpaperImage: UIImage? = nil
+    @Published var standbyWallpaperImage: UIImage? = nil
     @Published var pairingConfig: PairingConfig?
+
+    var effectiveMainWallpaper: UIImage? {
+        mainWallpaperImage
+    }
+
+    var effectiveStandByWallpaper: UIImage? {
+        wallpaperConfig.useSameForStandBy ? mainWallpaperImage : standbyWallpaperImage
+    }
+
+    var effectiveMainScaleMode: String {
+        wallpaperConfig.mainScaleMode
+    }
+
+    var effectiveStandByScaleMode: String {
+        wallpaperConfig.useSameForStandBy ? wallpaperConfig.mainScaleMode : wallpaperConfig.standbyScaleMode
+    }
 
     var isSeekingMedia: Bool = false
 
@@ -50,8 +69,12 @@ final class DeckSocketClient: ObservableObject {
     private var urlSession: URLSession?
     private var reconnectTask: Task<Void, Never>?
     private var hostTryIndex = 0
+    private var activeHost: String? = nil
     private var shouldRun = false
     private var isEcoMode = false
+    private var loadedMainHash: String? = nil
+    private var loadedStandbyHash: String? = nil
+    private var wallpaperTasks: [String: Task<Void, Never>] = [:]
 
     private var mediaSyncDate = Date()
     private var mediaSyncBasePos: Double = 0
@@ -66,6 +89,7 @@ final class DeckSocketClient: ObservableObject {
 
     init() {
         loadSavedPairing()
+        loadCachedWallpapersOnLaunch()
         startMediaTickTimer()
         if pairingConfig != nil {
             connect()
@@ -102,6 +126,7 @@ final class DeckSocketClient: ObservableObject {
 
         let host = config.hosts[hostTryIndex % config.hosts.count]
         hostTryIndex += 1
+        activeHost = host
 
         guard let url = URL(string: "ws://\(host):\(config.port)/ws") else {
             status = .error("URL không hợp lệ")
@@ -281,6 +306,12 @@ final class DeckSocketClient: ObservableObject {
             if let msg = try? decoder.decode(DeckConfigMessage.self, from: data) {
                 deckConfig = msg
             }
+        case "wallpaper_config":
+            if let msg = try? decoder.decode(WallpaperConfigMessage.self, from: data) {
+                wallpaperConfig = msg
+                WallpaperStore.saveConfig(msg)
+                syncWallpapers(for: msg)
+            }
         default:
             break
         }
@@ -398,6 +429,97 @@ final class DeckSocketClient: ObservableObject {
             "type": "power_mode",
             "mode": eco ? "eco" : "normal"
         ])
+    }
+
+    private func loadCachedWallpapersOnLaunch() {
+        if let mainHash = wallpaperConfig.mainHash, !mainHash.isEmpty,
+           let url = WallpaperStore.cachedFileURL(slot: "main", hash: mainHash) {
+            loadedMainHash = mainHash
+            Task { @MainActor [weak self] in
+                if let img = await WallpaperStore.decodeImage(from: url) {
+                    self?.mainWallpaperImage = img
+                }
+            }
+        }
+        if !wallpaperConfig.useSameForStandBy,
+           let standbyHash = wallpaperConfig.standbyHash, !standbyHash.isEmpty,
+           let url = WallpaperStore.cachedFileURL(slot: "standby", hash: standbyHash) {
+            loadedStandbyHash = standbyHash
+            Task { @MainActor [weak self] in
+                if let img = await WallpaperStore.decodeImage(from: url) {
+                    self?.standbyWallpaperImage = img
+                }
+            }
+        }
+    }
+
+    private func syncWallpapers(for msg: WallpaperConfigMessage) {
+        syncWallpaperSlot(slot: "main", hash: msg.mainHash)
+        if msg.useSameForStandBy {
+            wallpaperTasks["standby"]?.cancel()
+            wallpaperTasks["standby"] = nil
+            standbyWallpaperImage = nil
+            loadedStandbyHash = nil
+        } else {
+            syncWallpaperSlot(slot: "standby", hash: msg.standbyHash)
+        }
+    }
+
+    private func syncWallpaperSlot(slot: String, hash: String?) {
+        wallpaperTasks[slot]?.cancel()
+        wallpaperTasks[slot] = nil
+
+        guard let hash, !hash.isEmpty else {
+            WallpaperStore.clearSlot(slot)
+            if slot == "main" {
+                loadedMainHash = nil
+                mainWallpaperImage = nil
+            } else {
+                loadedStandbyHash = nil
+                standbyWallpaperImage = nil
+            }
+            return
+        }
+
+        let currentLoadedHash = (slot == "main") ? loadedMainHash : loadedStandbyHash
+        let currentImg = (slot == "main") ? mainWallpaperImage : standbyWallpaperImage
+        if currentLoadedHash == hash, currentImg != nil {
+            return
+        }
+
+        let host = activeHost ?? pairingConfig?.hosts.first
+        let port = pairingConfig?.port ?? 51820
+        let token = pairingConfig?.token ?? ""
+
+        wallpaperTasks[slot] = Task { @MainActor [weak self] in
+            guard let self else { return }
+
+            var resolvedImg: UIImage? = nil
+            if let cachedURL = WallpaperStore.cachedFileURL(slot: slot, hash: hash) {
+                resolvedImg = await WallpaperStore.decodeImage(from: cachedURL)
+            }
+
+            if resolvedImg == nil, let host, !token.isEmpty {
+                resolvedImg = await WallpaperStore.downloadRawWallpaper(
+                    host: host,
+                    port: port,
+                    token: token,
+                    slot: slot,
+                    hash: hash
+                )
+            }
+
+            guard !Task.isCancelled else { return }
+            if let resolvedImg {
+                if slot == "main" {
+                    self.loadedMainHash = hash
+                    self.mainWallpaperImage = resolvedImg
+                } else {
+                    self.loadedStandbyHash = hash
+                    self.standbyWallpaperImage = resolvedImg
+                }
+            }
+        }
     }
 
     private func appendHistory<T>(_ array: inout [T], value: T) {

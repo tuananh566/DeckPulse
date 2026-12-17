@@ -69,12 +69,7 @@ struct TelemetryOverviewGridView: View {
         let history = client.activeGpuLoadHistory
 
         return overviewCard(height: height, kind: .gpu) {
-            tileHeader(
-                icon: "rectangle.3.group",
-                title: title,
-                iconColor: .purple,
-                badge: pc.gpus.count > 1 ? "\(pc.gpus.count) GPU" : nil
-            )
+            tileHeader(icon: "rectangle.3.group", title: title, iconColor: .purple)
 
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("\(Int(load))%")
@@ -85,7 +80,7 @@ struct TelemetryOverviewGridView: View {
                     .foregroundColor(temp >= 85 ? .orange : .purple)
             }
 
-            Text(vramTotal > 0 ? String(format: "VRAM %.1f/%.0f GB", vramUsed, vramTotal) : "Chạm để chọn / xem GPU")
+            Text(gpuSubtitle(vramUsed: vramUsed, vramTotal: vramTotal, gpuCount: pc.gpus.count))
                 .font(.system(size: 9.5, weight: .medium))
                 .foregroundColor(.gray)
                 .lineLimit(1)
@@ -126,16 +121,6 @@ struct TelemetryOverviewGridView: View {
         let used = max(0, pc.diskTotalGb - pc.diskFreeGb)
         let ratio = min(max(used / total, 0), 1)
 
-        let ssdTempsSummary: String = {
-            if !pc.ssds.isEmpty {
-                return pc.ssds.map { String(format: "%.0f°", $0.tempC) }.joined(separator: " · ")
-            }
-            if let maxT = pc.ssdMaxTempC {
-                return String(format: "%.0f°C", maxT)
-            }
-            return ""
-        }()
-
         return overviewCard(height: height, kind: .disk) {
             tileHeader(
                 icon: "internaldrive",
@@ -150,16 +135,22 @@ struct TelemetryOverviewGridView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
 
-            if !ssdTempsSummary.isEmpty {
-                HStack(spacing: 3) {
-                    Image(systemName: "thermometer")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundColor(.orange)
-                    Text("SSD: \(ssdTempsSummary)")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundColor(.orange)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+            if !pc.ssds.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(pc.ssds.prefix(3)) { ssd in
+                        HStack(spacing: 4) {
+                            Text(ssd.name)
+                                .font(.system(size: 9.5, weight: .medium))
+                                .foregroundColor(.white.opacity(0.75))
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                            Spacer(minLength: 2)
+                            Text(String(format: "%.0f°C", ssd.tempC))
+                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                .foregroundColor(ssd.tempC > 65 ? .red : .orange)
+                                .fixedSize()
+                        }
+                    }
                 }
             } else {
                 Text(String(format: "Tổng %.0f GB (%d ổ)", pc.diskTotalGb, max(pc.drives.count, 1)))
@@ -168,7 +159,7 @@ struct TelemetryOverviewGridView: View {
                     .lineLimit(1)
             }
 
-            Spacer(minLength: 4)
+            Spacer(minLength: 2)
 
             progressBar(ratio: ratio, color: ratio > 0.9 ? .red : .blue)
         }
@@ -176,40 +167,67 @@ struct TelemetryOverviewGridView: View {
 
     private func laptopBatteryTile(pc: PcTelemetry, height: CGFloat) -> some View {
         let pctRatio = min(max(Double(pc.batteryPercent) / 100.0, 0), 1)
-        let icon: String
+        let headerIcon: String
+        let ringIcon: String
         let tint: Color
         let statusStr: String
 
         switch pc.batteryState {
         case "charging":
-            icon = "battery.100.bolt"
+            headerIcon = "battery.100.bolt"
+            ringIcon = "bolt.fill"
             tint = .green
-            statusStr = pc.powerWatts > 0 ? String(format: "Đang sạc +%.0fW", abs(pc.powerWatts)) : "Đang sạc"
+            statusStr = pc.powerWatts > 0 ? String(format: "Sạc +%.0fW", abs(pc.powerWatts)) : "Đang sạc"
         case "plugged_in":
-            icon = "bolt.fill"
+            headerIcon = "bolt.fill"
+            ringIcon = "bolt.fill"
             tint = .cyan
             statusStr = "Cắm nguồn"
         default:
-            icon = "battery.75"
+            headerIcon = "battery.75"
+            ringIcon = "battery.75"
             tint = pc.batteryPercent <= 20 ? .red : .yellow
-            statusStr = pc.powerWatts > 0 ? String(format: "Đang xả -%.0fW", abs(pc.powerWatts)) : "Đang xả"
+            statusStr = pc.powerWatts > 0 ? String(format: "Xả -%.0fW", abs(pc.powerWatts)) : "Đang xả"
         }
 
         return overviewCard(height: height, kind: .battery) {
-            tileHeader(icon: icon, title: "Pin Laptop", iconColor: tint)
+            HStack(alignment: .center, spacing: 6) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Image(systemName: headerIcon)
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundColor(tint)
+                        Text("Pin Laptop")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundColor(.white.opacity(0.9))
+                            .lineLimit(1)
+                    }
 
-            Text("\(pc.batteryPercent)%")
-                .font(.system(size: 20, weight: .bold, design: .monospaced))
-                .foregroundColor(.white)
+                    Text("\(pc.batteryPercent)%")
+                        .font(.system(size: 20, weight: .bold, design: .monospaced))
+                        .foregroundColor(.white)
 
-            Text(statusStr)
-                .font(.system(size: 9.5, weight: .semibold))
-                .foregroundColor(tint)
-                .lineLimit(1)
+                    Text(statusStr)
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundColor(tint)
+                        .lineLimit(1)
+                }
 
-            Spacer(minLength: 4)
+                Spacer(minLength: 2)
 
-            progressBar(ratio: pctRatio, color: tint)
+                CircularBatteryGauge(
+                    progress: pctRatio,
+                    color: tint,
+                    icon: ringIcon,
+                    size: 36,
+                    lineWidth: 4
+                )
+            }
+
+            Spacer(minLength: 2)
+
+            MiniBipolarBatteryChart(samples: client.batteryPowerHistory)
+                .frame(height: 26)
         }
     }
 
@@ -222,29 +240,32 @@ struct TelemetryOverviewGridView: View {
             ? min(max(Double(client.mouse.batteryPercent) / 100.0, 0), 1)
             : 0.0
 
-        return VStack(spacing: 5) {
+        return VStack(spacing: 0) {
             // Top half: iPhone battery
             Button(action: { onSelectDetail(.battery) }) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "iphone")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(deviceBattery.accentColor)
+                HStack(spacing: 6) {
+                    VStack(alignment: .leading, spacing: 1) {
                         Text("iPhone")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(.white.opacity(0.9))
-                        if deviceBattery.isCharging {
-                            Image(systemName: "bolt.fill")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundColor(.green)
-                        }
-                        Spacer(minLength: 2)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundColor(.gray)
+                            .lineLimit(1)
                         Text("\(deviceBattery.levelPercent)%")
-                            .font(.system(size: 13, weight: .bold, design: .monospaced))
-                            .foregroundColor(deviceBattery.accentColor)
+                            .font(.system(size: 19, weight: .bold, design: .monospaced))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
                     }
-                    progressBar(ratio: iphoneRatio, color: deviceBattery.accentColor)
+
+                    Spacer(minLength: 2)
+
+                    CircularBatteryGauge(
+                        progress: iphoneRatio,
+                        color: deviceBattery.accentColor,
+                        icon: deviceBattery.isCharging ? "bolt.fill" : "iphone",
+                        size: 34,
+                        lineWidth: 4
+                    )
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
             }
             .buttonStyle(PlainButtonStyle())
@@ -255,31 +276,35 @@ struct TelemetryOverviewGridView: View {
 
             // Bottom half: ATK Mouse battery
             Button(action: onSelectMouse) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "magicmouse.fill")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(mouseColor)
+                HStack(spacing: 6) {
+                    VStack(alignment: .leading, spacing: 1) {
                         Text("Chuột")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(.white.opacity(0.9))
-                        if client.mouse.isCharging {
-                            Image(systemName: "bolt.fill")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundColor(.green)
-                        }
-                        Spacer(minLength: 2)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundColor(.gray)
+                            .lineLimit(1)
                         Text(client.mouse.connected ? "\(client.mouse.batteryPercent)%" : "--")
-                            .font(.system(size: 13, weight: .bold, design: .monospaced))
-                            .foregroundColor(mouseColor)
+                            .font(.system(size: 19, weight: .bold, design: .monospaced))
+                            .foregroundColor(client.mouse.connected ? .white : .gray)
+                            .lineLimit(1)
                     }
-                    progressBar(ratio: mouseRatio, color: mouseColor)
+
+                    Spacer(minLength: 2)
+
+                    CircularBatteryGauge(
+                        progress: mouseRatio,
+                        color: mouseColor,
+                        icon: client.mouse.isCharging ? "bolt.fill" : "magicmouse.fill",
+                        size: 34,
+                        lineWidth: 4
+                    )
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
             }
             .buttonStyle(PlainButtonStyle())
         }
-        .padding(10)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
         .frame(maxWidth: .infinity, maxHeight: height)
         .frame(height: height)
         .background(
@@ -342,6 +367,7 @@ struct TelemetryOverviewGridView: View {
                 .font(.system(size: 11, weight: .bold))
                 .foregroundColor(.white.opacity(0.9))
                 .lineLimit(1)
+                .minimumScaleFactor(0.85)
             Spacer(minLength: 2)
             if let badge, !badge.isEmpty {
                 Text(badge)
@@ -377,6 +403,45 @@ struct TelemetryOverviewGridView: View {
             parts.append(String(format: "%.0f W", pc.cpuPowerWatts))
         }
         return parts.isEmpty ? "Tải & Nhiệt độ" : parts.joined(separator: " · ")
+    }
+
+    private func gpuSubtitle(vramUsed: Double, vramTotal: Double, gpuCount: Int) -> String {
+        if vramTotal > 0 {
+            return String(format: "VRAM %.1f/%.0f GB", vramUsed, vramTotal)
+        }
+        if gpuCount > 1 {
+            return "Chạm để chọn GPU"
+        }
+        return "GPU Telemetry"
+    }
+}
+
+private struct CircularBatteryGauge: View {
+    let progress: Double
+    let color: Color
+    let icon: String
+    var size: CGFloat = 34
+    var lineWidth: CGFloat = 4
+
+    var body: some View {
+        let clamped = min(max(progress, 0), 1)
+        ZStack {
+            Circle()
+                .stroke(Color.white.opacity(0.12), lineWidth: lineWidth)
+
+            Circle()
+                .trim(from: 0, to: CGFloat(clamped))
+                .stroke(
+                    color,
+                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+
+            Image(systemName: icon)
+                .font(.system(size: size * 0.36, weight: .semibold))
+                .foregroundColor(color)
+        }
+        .frame(width: size, height: size)
     }
 }
 
@@ -432,5 +497,69 @@ private struct MiniOverviewSparkline: View {
         }
         .background(Color.white.opacity(0.04))
         .cornerRadius(5)
+    }
+}
+
+private struct MiniBipolarBatteryChart: View {
+    let samples: [BatteryPowerSample]
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let pts: [BatteryPowerSample] = samples.count >= 2
+                ? samples
+                : [BatteryPowerSample(watts: 0, state: "plugged_in"), BatteryPowerSample(watts: 0, state: "plugged_in")]
+            let peak = max(pts.map { abs($0.watts) }.max() ?? 0, 20.0)
+            let midY = h / 2.0
+            let halfH = max(4, (h - 4) / 2.0)
+
+            ZStack {
+                // 0W center baseline
+                Path { p in
+                    p.move(to: CGPoint(x: 0, y: midY))
+                    p.addLine(to: CGPoint(x: w, y: midY))
+                }
+                .stroke(Color.white.opacity(0.14), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+
+                // Per-segment colored curve
+                ForEach(0..<(pts.count - 1), id: \.self) { idx in
+                    let p0 = pointFor(idx: idx, sample: pts[idx], total: pts.count, width: w, midY: midY, halfH: halfH, peak: peak)
+                    let p1 = pointFor(idx: idx + 1, sample: pts[idx + 1], total: pts.count, width: w, midY: midY, halfH: halfH, peak: peak)
+                    let segColor = colorFor(state: pts[idx + 1].state)
+
+                    Path { seg in
+                        seg.move(to: p0)
+                        seg.addLine(to: p1)
+                    }
+                    .stroke(segColor, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+                }
+            }
+        }
+        .background(Color.white.opacity(0.04))
+        .cornerRadius(5)
+    }
+
+    private func pointFor(
+        idx: Int,
+        sample: BatteryPowerSample,
+        total: Int,
+        width: CGFloat,
+        midY: CGFloat,
+        halfH: CGFloat,
+        peak: Double
+    ) -> CGPoint {
+        let x = width * CGFloat(idx) / CGFloat(max(total - 1, 1))
+        let clampedRatio = min(max(sample.watts / peak, -1.0), 1.0)
+        let y = midY - CGFloat(clampedRatio) * halfH
+        return CGPoint(x: x, y: y)
+    }
+
+    private func colorFor(state: String) -> Color {
+        switch state {
+        case "charging": return .green
+        case "plugged_in": return .cyan
+        default: return .yellow
+        }
     }
 }

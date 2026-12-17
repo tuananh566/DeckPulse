@@ -360,14 +360,16 @@ struct DashboardView: View {
     }
 
     private var combinedHardwareSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(spacing: 8) {
             ghelperSection
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
 
             Rectangle()
                 .fill(Color.white.opacity(0.10))
                 .frame(height: 1)
 
             atkMouseSection
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         }
         .padding(.vertical, 2)
     }
@@ -491,7 +493,7 @@ struct DashboardView: View {
     }
 
     private var ghelperSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Circle()
                     .fill(client.ghelper.running ? Color.green : Color.red)
@@ -500,10 +502,11 @@ struct DashboardView: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundColor(.white.opacity(0.9))
                 Spacer()
-                Text("Sạc: \(client.ghelper.chargeLimit)%")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .foregroundColor(.green)
             }
+
+            Text("Chế độ hiệu năng")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundColor(.gray)
 
             HStack(spacing: 5) {
                 ForEach(["Silent", "Balanced", "Turbo"], id: \.self) { mode in
@@ -516,7 +519,7 @@ struct DashboardView: View {
                             .font(.system(size: 11, weight: .bold))
                             .foregroundColor(active ? accentForegroundColor : .white)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
+                            .padding(.vertical, 7)
                             .background(active ? accentColor : pillSurfaceColor)
                             .cornerRadius(7)
                             .contentShape(Rectangle())
@@ -524,6 +527,10 @@ struct DashboardView: View {
                     .buttonStyle(PlainButtonStyle())
                 }
             }
+
+            Text("Giới hạn sạc pin: \(client.ghelper.chargeLimit)%")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundColor(.gray)
 
             HStack(spacing: 5) {
                 ForEach([60, 80, 100], id: \.self) { limit in
@@ -536,7 +543,7 @@ struct DashboardView: View {
                             .font(.system(size: 11, weight: .bold))
                             .foregroundColor(active ? .black : .white)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
+                            .padding(.vertical, 7)
                             .background(active ? Color.green : pillSurfaceColor)
                             .cornerRadius(7)
                             .contentShape(Rectangle())
@@ -576,7 +583,7 @@ struct DashboardView: View {
 
                 Spacer()
 
-                Text("\(client.mouse.pollingRateHz) Hz")
+                Text("\(String(client.mouse.pollingRateHz)) Hz")
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .foregroundColor(.orange)
 
@@ -584,8 +591,12 @@ struct DashboardView: View {
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundColor(client.mouse.connected ? .green : .gray)
             }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(pillSurfaceColor)
+            .cornerRadius(7)
 
-            Text("DPI: \(client.mouse.dpi)")
+            Text("DPI hiện tại: \(String(client.mouse.dpi))")
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundColor(.gray)
 
@@ -597,11 +608,11 @@ struct DashboardView: View {
                         client.mouse.dpi = dpiVal
                         client.setMouseDpi(stage: index, dpi: dpiVal)
                     }) {
-                        Text("\(dpiVal)")
+                        Text(String(dpiVal))
                             .font(.system(size: 10, weight: .bold, design: .monospaced))
                             .foregroundColor(active ? .black : .white)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
+                            .padding(.vertical, 7)
                             .background(active ? Color.orange : pillSurfaceColor)
                             .cornerRadius(7)
                             .contentShape(Rectangle())

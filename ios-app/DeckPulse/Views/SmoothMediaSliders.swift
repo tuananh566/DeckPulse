@@ -28,6 +28,7 @@ struct SmoothSeekSlider: View {
     let durationSec: Double
     var showTimeLabels: Bool = false
     var inlineTimeLabels: Bool = false
+    var slimStyle: Bool = false
     var accentColor: Color = .cyan
     let onEditingStarted: () -> Void
     let onCommitSeek: (Double) -> Void
@@ -72,35 +73,57 @@ struct SmoothSeekSlider: View {
         }
     }
 
+    @ViewBuilder
     private func sliderControl(safeDuration: Double, displayedSec: Double) -> some View {
-        Slider(
-            value: Binding(
-                get: { displayedSec },
-                set: { newVal in
-                    let clamped = min(max(0, newVal), safeDuration)
-                    draftSec = clamped
+        if slimStyle {
+            SlimInteractiveBar(
+                progress: safeDuration > 0 ? (displayedSec / safeDuration) : 0,
+                tint: accentColor,
+                isDragging: isDragging,
+                onDragRatio: { ratio in
+                    draftSec = ratio * safeDuration
                     if !isDragging {
                         isDragging = true
                         onEditingStarted()
                     }
-                }
-            ),
-            in: 0...safeDuration,
-            onEditingChanged: { editing in
-                if editing {
-                    if !isDragging {
-                        draftSec = min(max(0, positionSec), safeDuration)
-                        isDragging = true
-                        onEditingStarted()
-                    }
-                } else {
-                    let finalVal = min(max(0, draftSec), safeDuration)
+                },
+                onEndRatio: { ratio in
+                    let finalVal = ratio * safeDuration
+                    draftSec = finalVal
                     isDragging = false
                     onCommitSeek(finalVal)
                 }
-            }
-        )
-        .accentColor(accentColor)
+            )
+        } else {
+            Slider(
+                value: Binding(
+                    get: { displayedSec },
+                    set: { newVal in
+                        let clamped = min(max(0, newVal), safeDuration)
+                        draftSec = clamped
+                        if !isDragging {
+                            isDragging = true
+                            onEditingStarted()
+                        }
+                    }
+                ),
+                in: 0...safeDuration,
+                onEditingChanged: { editing in
+                    if editing {
+                        if !isDragging {
+                            draftSec = min(max(0, positionSec), safeDuration)
+                            isDragging = true
+                            onEditingStarted()
+                        }
+                    } else {
+                        let finalVal = min(max(0, draftSec), safeDuration)
+                        isDragging = false
+                        onCommitSeek(finalVal)
+                    }
+                }
+            )
+            .accentColor(accentColor)
+        }
     }
 
     private func formatTime(_ seconds: Double) -> String {
@@ -113,6 +136,7 @@ struct SmoothSeekSlider: View {
 
 struct SmoothVolumeSlider: View {
     let volume: Float
+    var slimStyle: Bool = false
     var accentColor: Color = .white
     let onEditingStarted: () -> Void
     let onDragChanged: (Float) -> Void
@@ -126,34 +150,98 @@ struct SmoothVolumeSlider: View {
             ? min(max(0, draftVolume), 1)
             : min(max(0, Double(volume)), 1)
 
-        Slider(
-            value: Binding(
-                get: { displayedVol },
-                set: { newVal in
-                    let clamped = min(max(0, newVal), 1)
-                    draftVolume = clamped
+        if slimStyle {
+            SlimInteractiveBar(
+                progress: displayedVol,
+                tint: accentColor,
+                isDragging: isDragging,
+                onDragRatio: { ratio in
+                    draftVolume = ratio
                     if !isDragging {
                         isDragging = true
                         onEditingStarted()
                     }
-                    onDragChanged(Float(clamped))
-                }
-            ),
-            in: 0...1,
-            onEditingChanged: { editing in
-                if editing {
-                    if !isDragging {
-                        draftVolume = min(max(0, Double(volume)), 1)
-                        isDragging = true
-                        onEditingStarted()
-                    }
-                } else {
-                    let finalVal = Float(min(max(0, draftVolume), 1))
+                    onDragChanged(Float(ratio))
+                },
+                onEndRatio: { ratio in
+                    draftVolume = ratio
                     isDragging = false
-                    onCommitVolume(finalVal)
+                    onCommitVolume(Float(ratio))
                 }
+            )
+        } else {
+            Slider(
+                value: Binding(
+                    get: { displayedVol },
+                    set: { newVal in
+                        let clamped = min(max(0, newVal), 1)
+                        draftVolume = clamped
+                        if !isDragging {
+                            isDragging = true
+                            onEditingStarted()
+                        }
+                        onDragChanged(Float(clamped))
+                    }
+                ),
+                in: 0...1,
+                onEditingChanged: { editing in
+                    if editing {
+                        if !isDragging {
+                            draftVolume = min(max(0, Double(volume)), 1)
+                            isDragging = true
+                            onEditingStarted()
+                        }
+                    } else {
+                        let finalVal = Float(min(max(0, draftVolume), 1))
+                        isDragging = false
+                        onCommitVolume(finalVal)
+                    }
+                }
+            )
+            .accentColor(accentColor)
+        }
+    }
+}
+
+private struct SlimInteractiveBar: View {
+    let progress: Double
+    let tint: Color
+    let isDragging: Bool
+    let onDragRatio: (Double) -> Void
+    let onEndRatio: (Double) -> Void
+
+    var body: some View {
+        let clamped = min(max(0, progress), 1)
+        let trackHeight: CGFloat = isDragging ? 9 : 6
+
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.white.opacity(0.20))
+                    .frame(height: trackHeight)
+
+                Capsule()
+                    .fill(tint)
+                    .frame(
+                        width: max(trackHeight, geo.size.width * CGFloat(clamped)),
+                        height: trackHeight
+                    )
             }
-        )
-        .accentColor(accentColor)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let ratio = Double(min(max(0, value.location.x / max(geo.size.width, 1)), 1))
+                        onDragRatio(ratio)
+                    }
+                    .onEnded { value in
+                        let ratio = Double(min(max(0, value.location.x / max(geo.size.width, 1)), 1))
+                        onEndRatio(ratio)
+                    }
+            )
+            .animation(.easeOut(duration: 0.14), value: isDragging)
+        }
+        .frame(height: 24)
     }
 }

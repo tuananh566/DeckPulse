@@ -89,88 +89,99 @@ struct StandByClockMediaView: View {
                 )
 
             VStack(spacing: 6) {
-                // Top Row: Title/Artist (left) + Transport Controls (right)
-                HStack(spacing: 8) {
+                // Symmetrical 2-Column Layout: [Title + Seek] | [Playback above Volume]
+                HStack(spacing: 12) {
+                    // Left column: Marquee Title, Artist, and slim inline Seek bar
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(client.mediaState.title.isEmpty ? "Chưa có nhạc đang phát" : client.mediaState.title)
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundColor(.white)
-                            .lineLimit(1)
+                        MarqueeText(
+                            text: client.mediaState.title.isEmpty ? "Chưa có nhạc đang phát" : client.mediaState.title,
+                            font: .system(size: 14, weight: .bold),
+                            color: .white
+                        )
+                        .frame(height: 18)
 
                         Text(client.mediaState.artist.isEmpty ? "Windows Media" : client.mediaState.artist)
                             .font(.system(size: 11, weight: .medium))
                             .foregroundColor(.white.opacity(0.68))
                             .lineLimit(1)
-                    }
 
-                    Spacer(minLength: 4)
+                        Spacer(minLength: 2)
 
-                    HStack(spacing: 16) {
-                        Button(action: { client.sendMediaControl(command: "prev") }) {
-                            Image(systemName: "backward.fill")
-                                .font(.system(size: 16))
-                                .foregroundColor(.white)
-                        }
-                        Button(action: { client.sendMediaControl(command: "play_pause") }) {
-                            Image(systemName: client.mediaState.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                                .font(.system(size: 30))
-                                .foregroundColor(accentColor)
-                        }
-                        Button(action: { client.sendMediaControl(command: "next") }) {
-                            Image(systemName: "forward.fill")
-                                .font(.system(size: 16))
-                                .foregroundColor(.white)
+                        if client.mediaState.durationSec > 1 {
+                            SmoothSeekSlider(
+                                positionSec: client.mediaState.positionSec,
+                                durationSec: client.mediaState.durationSec,
+                                inlineTimeLabels: true,
+                                slimStyle: true,
+                                accentColor: accentColor,
+                                onEditingStarted: { client.isSeekingMedia = true },
+                                onCommitSeek: { client.commitMediaSeek(to: $0) }
+                            )
+                            .frame(height: 24)
+                        } else {
+                            Spacer(minLength: 0)
                         }
                     }
-                    .buttonStyle(PlainButtonStyle())
-                }
+                    .frame(maxWidth: .infinity)
 
-                // Bottom Row: Inline Seek Bar + Compact Volume + Mixer
-                HStack(spacing: 8) {
-                    if client.mediaState.durationSec > 1 {
-                        SmoothSeekSlider(
-                            positionSec: client.mediaState.positionSec,
-                            durationSec: client.mediaState.durationSec,
-                            inlineTimeLabels: true,
-                            accentColor: accentColor,
-                            onEditingStarted: { client.isSeekingMedia = true },
-                            onCommitSeek: { client.commitMediaSeek(to: $0) }
-                        )
-                    } else {
-                        Spacer(minLength: 0)
-                    }
-
-                    HStack(spacing: 6) {
-                        Button(action: {
-                            let next = !client.mediaState.masterMuted
-                            client.mediaState.masterMuted = next
-                            client.setAudio(target: "master", volume: nil, muted: next)
-                        }) {
-                            Image(systemName: client.mediaState.masterMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                                .font(.system(size: 13))
-                                .foregroundColor(client.mediaState.masterMuted ? .red : .white)
+                    // Right column: Playback centered above slim Volume + Mixer
+                    VStack(spacing: 2) {
+                        HStack(spacing: 22) {
+                            Button(action: { client.sendMediaControl(command: "prev") }) {
+                                Image(systemName: "backward.fill")
+                                    .font(.system(size: 16))
+                                    .foregroundColor(.white)
+                            }
+                            Button(action: { client.sendMediaControl(command: "play_pause") }) {
+                                Image(systemName: client.mediaState.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                                    .font(.system(size: 30))
+                                    .foregroundColor(accentColor)
+                            }
+                            Button(action: { client.sendMediaControl(command: "next") }) {
+                                Image(systemName: "forward.fill")
+                                    .font(.system(size: 16))
+                                    .foregroundColor(.white)
+                            }
                         }
+                        .frame(maxWidth: .infinity)
                         .buttonStyle(PlainButtonStyle())
 
-                        SmoothVolumeSlider(
-                            volume: client.mediaState.masterVolume,
-                            accentColor: .white,
-                            onEditingStarted: { client.beginAudioDrag(target: "master") },
-                            onDragChanged: { client.updateAudioDrag(target: "master", volume: $0) },
-                            onCommitVolume: { client.commitAudioDrag(target: "master", volume: $0) }
-                        )
-                        .frame(width: 96)
+                        Spacer(minLength: 2)
 
-                        Button(action: onOpenMixer) {
-                            Image(systemName: "slider.horizontal.3")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(accentColor)
-                                .padding(6)
-                                .background(Color.white.opacity(0.08))
-                                .cornerRadius(6)
+                        HStack(spacing: 8) {
+                            Button(action: {
+                                let next = !client.mediaState.masterMuted
+                                client.mediaState.masterMuted = next
+                                client.setAudio(target: "master", volume: nil, muted: next)
+                            }) {
+                                Image(systemName: client.mediaState.masterMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                    .font(.system(size: 13))
+                                    .foregroundColor(client.mediaState.masterMuted ? .red : .white)
+                            }
+                            .buttonStyle(PlainButtonStyle())
+
+                            SmoothVolumeSlider(
+                                volume: client.mediaState.masterVolume,
+                                slimStyle: true,
+                                accentColor: .white,
+                                onEditingStarted: { client.beginAudioDrag(target: "master") },
+                                onDragChanged: { client.updateAudioDrag(target: "master", volume: $0) },
+                                onCommitVolume: { client.commitAudioDrag(target: "master", volume: $0) }
+                            )
+
+                            Button(action: onOpenMixer) {
+                                Image(systemName: "slider.horizontal.3")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(accentColor)
+                                    .padding(6)
+                                    .background(Color.white.opacity(0.08))
+                                    .cornerRadius(6)
+                            }
+                            .buttonStyle(PlainButtonStyle())
                         }
-                        .buttonStyle(PlainButtonStyle())
+                        .frame(height: 24)
                     }
+                    .frame(width: 156)
                 }
             }
         }

@@ -15,7 +15,7 @@ enum StatusDetailKind: String, Identifiable, Equatable {
         case .gpu: return "Chi tiết GPU"
         case .ram: return "Chi tiết RAM"
         case .disk: return "Chi tiết Ổ đĩa (Disk)"
-        case .battery: return "Chi tiết Pin Laptop"
+        case .battery: return "Chi tiết Pin (Laptop & iPhone)"
         }
     }
 
@@ -42,6 +42,7 @@ enum StatusDetailKind: String, Identifiable, Equatable {
 
 struct StatusDetailPopup: View {
     @EnvironmentObject var client: DeckSocketClient
+    @ObservedObject var deviceBattery: DeviceBatteryMonitor
     let kind: StatusDetailKind
     let onDismiss: () -> Void
 
@@ -526,6 +527,46 @@ struct StatusDetailPopup: View {
                 currentText: signedWattText,
                 currentColor: chartColor
             )
+
+            // iPhone Battery Section
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Image(systemName: "iphone")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(deviceBattery.accentColor)
+                    Text("Pin iPhone")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(.white)
+                    if deviceBattery.isLowPowerMode {
+                        Text("Tiết kiệm pin")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundColor(.yellow)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.yellow.opacity(0.16))
+                            .cornerRadius(5)
+                    }
+                    Spacer()
+                    Text("\(deviceBattery.levelPercent)% · \(deviceBattery.stateLabel)")
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .foregroundColor(deviceBattery.accentColor)
+                }
+
+                GeometryReader { geo in
+                    let ratio = min(max(Double(deviceBattery.levelPercent) / 100.0, 0), 1)
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(Color.white.opacity(0.08))
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(deviceBattery.accentColor)
+                            .frame(width: geo.size.width * CGFloat(ratio))
+                    }
+                }
+                .frame(height: 8)
+            }
+            .padding(10)
+            .background(Color(hex: "#141B2D"))
+            .cornerRadius(10)
         }
     }
 

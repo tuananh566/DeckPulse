@@ -64,6 +64,7 @@ struct TelemetryOverviewGridView: View {
         let title = active?.shortName.isEmpty == false ? active!.shortName : "GPU"
         let load = active?.load ?? pc.gpuLoad
         let temp = active?.temp ?? pc.gpuTemp
+        let power = active?.powerWatts ?? pc.gpuPowerWatts
         let vramUsed = active?.vramUsedGb ?? pc.gpuVramUsedGb
         let vramTotal = active?.vramTotalGb ?? pc.gpuVramTotalGb
         let history = client.activeGpuLoadHistory
@@ -80,10 +81,11 @@ struct TelemetryOverviewGridView: View {
                     .foregroundColor(temp >= 85 ? .orange : .purple)
             }
 
-            Text(gpuSubtitle(vramUsed: vramUsed, vramTotal: vramTotal, gpuCount: pc.gpus.count))
+            Text(gpuSubtitle(vramUsed: vramUsed, vramTotal: vramTotal, powerWatts: power, gpuCount: pc.gpus.count))
                 .font(.system(size: 9.5, weight: .medium))
                 .foregroundColor(.gray)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
 
             Spacer(minLength: 2)
 
@@ -405,9 +407,16 @@ struct TelemetryOverviewGridView: View {
         return parts.isEmpty ? "Tải & Nhiệt độ" : parts.joined(separator: " · ")
     }
 
-    private func gpuSubtitle(vramUsed: Double, vramTotal: Double, gpuCount: Int) -> String {
+    private func gpuSubtitle(vramUsed: Double, vramTotal: Double, powerWatts: Double, gpuCount: Int) -> String {
+        var parts: [String] = []
         if vramTotal > 0 {
-            return String(format: "VRAM %.1f/%.0f GB", vramUsed, vramTotal)
+            parts.append(String(format: "VRAM %.1f/%.0fG", vramUsed, vramTotal))
+        }
+        if powerWatts > 0 {
+            parts.append(String(format: "%.0f W", powerWatts))
+        }
+        if !parts.isEmpty {
+            return parts.joined(separator: " · ")
         }
         if gpuCount > 1 {
             return "Chạm để chọn GPU"

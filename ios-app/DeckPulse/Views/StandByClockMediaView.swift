@@ -13,20 +13,6 @@ struct StandByClockMediaView: View {
         return f
     }()
 
-    private static let secondFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "vi_VN")
-        f.dateFormat = "ss"
-        return f
-    }()
-
-    private static let dateFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "vi_VN")
-        f.dateFormat = "EEEE, dd/MM/yyyy"
-        return f
-    }()
-
     var body: some View {
         ZStack {
             WallpaperBackgroundView(
@@ -39,7 +25,8 @@ struct StandByClockMediaView: View {
 
             HStack(spacing: 14) {
                 leftClockColumn
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(width: 265)
+                    .frame(maxHeight: .infinity)
                 rightColumn
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -48,111 +35,19 @@ struct StandByClockMediaView: View {
         }
     }
 
-    // MARK: - Left Column: Large StandBy Clock + Eco Controls
+    // MARK: - Left Column: Minimalist StandBy Clock (No Glass Box, No Seconds, No Eco Pills)
 
     private var leftClockColumn: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(client.status.isConnected ? Color.green : Color.orange)
-                    .frame(width: 7, height: 7)
-                Text(client.status.label)
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(.white.opacity(0.85))
-                    .lineLimit(1)
-
-                HStack(spacing: 3) {
-                    Image(systemName: "leaf.fill")
-                        .font(.system(size: 9))
-                    Text("Eco")
-                        .font(.system(size: 10, weight: .bold))
-                }
-                .foregroundColor(.green)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(Color.green.opacity(0.15))
-                .cornerRadius(6)
-
-                Spacer()
-            }
-
-            Spacer()
-
-            TimelineView(.periodic(from: .now, by: 1.0)) { context in
-                let now = context.date
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(Self.hourMinuteFormatter.string(from: now))
-                            .font(.system(size: 74, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundColor(.white)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            .shadow(color: .black.opacity(hasStandByWallpaper ? 0.55 : 0), radius: 4, x: 0, y: 1)
-
-                        Text(":\(Self.secondFormatter.string(from: now))")
-                            .font(.system(size: 24, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundColor(.cyan.opacity(0.9))
-                            .shadow(color: .black.opacity(hasStandByWallpaper ? 0.55 : 0), radius: 3, x: 0, y: 1)
-                    }
-
-                    Text(Self.dateFormatter.string(from: now).capitalized)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(.gray)
-                        .lineLimit(1)
-                }
-            }
-
-            Spacer()
-
-            HStack(spacing: 8) {
-                Button(action: { powerSaver.autoDimEnabled.toggle() }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: powerSaver.autoDimEnabled ? "sun.min.fill" : "sun.max.fill")
-                            .font(.system(size: 10, weight: .semibold))
-                        Text(powerSaver.autoDimEnabled ? "Auto-Dim 5p" : "Tắt Auto-Dim")
-                            .font(.system(size: 10, weight: .bold))
-                    }
-                    .foregroundColor(powerSaver.autoDimEnabled ? .cyan : .gray)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 6)
-                    .background(Color(hex: "#111827"))
-                    .cornerRadius(8)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(powerSaver.autoDimEnabled ? Color.cyan.opacity(0.35) : Color.white.opacity(0.08), lineWidth: 1)
-                    )
-                }
-                .buttonStyle(PlainButtonStyle())
-
-                Button(action: { powerSaver.autoStandByEnabled.toggle() }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "clock.arrow.circlepath")
-                            .font(.system(size: 10, weight: .semibold))
-                        Text(powerSaver.autoStandByEnabled ? "Tự chờ 60s" : "Chờ thủ công")
-                            .font(.system(size: 10, weight: .bold))
-                    }
-                    .foregroundColor(powerSaver.autoStandByEnabled ? .green : .gray)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 6)
-                    .background(Color(hex: "#111827"))
-                    .cornerRadius(8)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(powerSaver.autoStandByEnabled ? Color.green.opacity(0.35) : Color.white.opacity(0.08), lineWidth: 1)
-                    )
-                }
-                .buttonStyle(PlainButtonStyle())
-            }
+        TimelineView(.everyMinute) { context in
+            Text(Self.hourMinuteFormatter.string(from: context.date))
+                .font(.system(size: 86, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .shadow(color: .black.opacity(0.65), radius: 8, x: 0, y: 2)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         }
-        .padding(14)
-        .background(cardSurfaceColor)
-        .cornerRadius(16)
-        .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(cardBorderColor, lineWidth: 1)
-        )
     }
 
     // MARK: - Right Column: Media Player Card + Large Stream Deck Return Button
@@ -172,10 +67,10 @@ struct StandByClockMediaView: View {
                     Text("Stream Deck")
                         .font(.system(size: 15, weight: .bold))
                 }
-                .foregroundColor(.black)
+                .foregroundColor(accentForegroundColor)
                 .frame(maxWidth: .infinity)
                 .frame(height: 46)
-                .background(Color.cyan)
+                .background(accentColor)
                 .cornerRadius(12)
                 .contentShape(Rectangle())
             }
@@ -220,6 +115,7 @@ struct StandByClockMediaView: View {
                     positionSec: client.mediaState.positionSec,
                     durationSec: client.mediaState.durationSec,
                     showTimeLabels: true,
+                    accentColor: accentColor,
                     onEditingStarted: { client.isSeekingMedia = true },
                     onCommitSeek: { client.commitMediaSeek(to: $0) }
                 )
@@ -236,7 +132,7 @@ struct StandByClockMediaView: View {
                 Button(action: { client.sendMediaControl(command: "play_pause") }) {
                     Image(systemName: client.mediaState.isPlaying ? "pause.circle.fill" : "play.circle.fill")
                         .font(.system(size: 40))
-                        .foregroundColor(.cyan)
+                        .foregroundColor(accentColor)
                 }
                 Button(action: { client.sendMediaControl(command: "next") }) {
                     Image(systemName: "forward.fill")
@@ -267,7 +163,7 @@ struct StandByClockMediaView: View {
                 Button(action: onOpenMixer) {
                     Image(systemName: "slider.horizontal.3")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.cyan)
+                        .foregroundColor(accentColor)
                         .padding(7)
                         .background(Color.white.opacity(0.08))
                         .cornerRadius(7)
@@ -288,16 +184,40 @@ struct StandByClockMediaView: View {
         client.effectiveStandByWallpaper != nil
     }
 
+    private var isAdaptiveActive: Bool {
+        hasStandByWallpaper &&
+        client.wallpaperConfig.adaptiveThemeEnabled &&
+        client.wallpaperConfig.standbyAccentHex != nil
+    }
+
+    private var surfaceBaseColor: Color {
+        isAdaptiveActive ? Color(hex: client.wallpaperConfig.standbySurfaceHex ?? "#0D1322") : Color(hex: "#0D1322")
+    }
+
+    private var tileBaseColor: Color {
+        isAdaptiveActive ? Color(hex: client.wallpaperConfig.standbyTileHex ?? "#1E293B") : Color(hex: "#1E293B")
+    }
+
+    private var accentColor: Color {
+        isAdaptiveActive ? Color(hex: client.wallpaperConfig.standbyAccentHex ?? "#38BDF8") : Color.cyan
+    }
+
+    private var accentForegroundColor: Color {
+        isAdaptiveActive ? Color.contrastingForeground(forHex: client.wallpaperConfig.standbyAccentHex ?? "#38BDF8") : Color.black
+    }
+
     private var cardBgOpacity: Double {
         hasStandByWallpaper ? min(max(0.10, client.wallpaperConfig.cardOpacity), 0.95) : 1.0
     }
 
     private var cardSurfaceColor: Color {
-        Color(hex: "#0D1322").opacity(cardBgOpacity)
+        surfaceBaseColor.opacity(cardBgOpacity)
     }
 
     private var cardBorderColor: Color {
-        Color.white.opacity(hasStandByWallpaper ? 0.16 : 0.06)
+        isAdaptiveActive
+            ? accentColor.opacity(0.24)
+            : Color.white.opacity(hasStandByWallpaper ? 0.16 : 0.06)
     }
 
     @ViewBuilder
@@ -308,10 +228,10 @@ struct StandByClockMediaView: View {
                 .aspectRatio(contentMode: .fill)
         } else {
             ZStack {
-                Color(hex: "#1E293B")
+                tileBaseColor
                 Image(systemName: "music.note")
                     .font(.system(size: 32))
-                    .foregroundColor(.cyan)
+                    .foregroundColor(accentColor)
             }
         }
     }

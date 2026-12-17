@@ -67,10 +67,14 @@ struct DashboardView: View {
         .animation(.easeInOut(duration: 0.25), value: powerSaver.isStandByMode)
         .onAppear {
             powerSaver.attachWindowTouchMonitor()
+            syncPowerSaverFromConfig(client.wallpaperConfig)
             if client.pairingConfig == nil {
                 showPairingSheet = true
             }
             clampSlideIndex()
+        }
+        .onChange(of: client.wallpaperConfig) { cfg in
+            syncPowerSaverFromConfig(cfg)
         }
         .onChange(of: slides.count) { _ in
             clampSlideIndex()
@@ -116,14 +120,14 @@ struct DashboardView: View {
             }) {
                 Text("StandBy")
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(.cyan)
+                    .foregroundColor(accentColor)
                     .padding(.vertical, 5)
                     .frame(width: 115)
                     .background(pillSurfaceColor)
                     .cornerRadius(8)
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
-                            .stroke(Color.cyan.opacity(0.35), lineWidth: 1)
+                            .stroke(accentColor.opacity(0.38), lineWidth: 1)
                     )
                     .contentShape(Rectangle())
             }
@@ -255,6 +259,7 @@ struct DashboardView: View {
                     positionSec: client.mediaState.positionSec,
                     durationSec: client.mediaState.durationSec,
                     showTimeLabels: false,
+                    accentColor: accentColor,
                     onEditingStarted: { client.isSeekingMedia = true },
                     onCommitSeek: { client.commitMediaSeek(to: $0) }
                 )
@@ -269,7 +274,7 @@ struct DashboardView: View {
                 Button(action: { client.sendMediaControl(command: "play_pause") }) {
                     Image(systemName: client.mediaState.isPlaying ? "pause.circle.fill" : "play.circle.fill")
                         .font(.system(size: 26))
-                        .foregroundColor(.cyan)
+                        .foregroundColor(accentColor)
                 }
                 Button(action: { client.sendMediaControl(command: "next") }) {
                     Image(systemName: "forward.fill")
@@ -301,7 +306,7 @@ struct DashboardView: View {
                 Button(action: { showMixerSheet = true }) {
                     Image(systemName: "slider.horizontal.3")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.cyan)
+                        .foregroundColor(accentColor)
                         .padding(6)
                         .background(Color.white.opacity(0.08))
                         .cornerRadius(6)
@@ -325,9 +330,9 @@ struct DashboardView: View {
                 .aspectRatio(contentMode: .fill)
         } else {
             ZStack {
-                Color(hex: "#1E293B")
+                tileBaseColor
                 Image(systemName: "music.note")
-                    .foregroundColor(.cyan)
+                    .foregroundColor(accentColor)
             }
         }
     }
@@ -354,7 +359,7 @@ struct DashboardView: View {
                     }) {
                         if active {
                             Capsule()
-                                .fill(Color.cyan)
+                                .fill(accentColor)
                                 .frame(width: 16, height: 5)
                         } else {
                             Circle()
@@ -401,10 +406,10 @@ struct DashboardView: View {
                     }) {
                         Text(mode)
                             .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(active ? .black : .white)
+                            .foregroundColor(active ? accentForegroundColor : .white)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
-                            .background(active ? Color.cyan : Color(hex: "#1E293B"))
+                            .background(active ? accentColor : pillSurfaceColor)
                             .cornerRadius(7)
                             .contentShape(Rectangle())
                     }
@@ -428,7 +433,7 @@ struct DashboardView: View {
                             .foregroundColor(active ? .black : .white)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
-                            .background(active ? Color.green : Color(hex: "#1E293B"))
+                            .background(active ? Color.green : pillSurfaceColor)
                             .cornerRadius(7)
                             .contentShape(Rectangle())
                     }
@@ -492,7 +497,7 @@ struct DashboardView: View {
                             .foregroundColor(active ? .black : .white)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
-                            .background(active ? Color.orange : Color(hex: "#1E293B"))
+                            .background(active ? Color.orange : pillSurfaceColor)
                             .cornerRadius(7)
                             .contentShape(Rectangle())
                     }
@@ -570,10 +575,10 @@ struct DashboardView: View {
                         }) {
                             Text(subLabel)
                                 .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(isSelected ? .black : .white)
+                                .foregroundColor(isSelected ? accentForegroundColor : .white)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 5)
-                                .background(isSelected ? Color.cyan : Color(hex: "#1E293B"))
+                                .background(isSelected ? accentColor : pillSurfaceColor)
                                 .cornerRadius(8)
                         }
                     }
@@ -592,7 +597,15 @@ struct DashboardView: View {
                         ForEach(Array(slides.enumerated()), id: \.element.id) { idx, slide in
                             LazyVGrid(columns: gridColumns, spacing: spacingY) {
                                 ForEach(slide.buttons) { btn in
-                                    DeckTileButton(button: btn, tileHeight: tileHeight, hasWallpaper: hasMainWallpaper) {
+                                    DeckTileButton(
+                                        button: btn,
+                                        tileHeight: tileHeight,
+                                        hasWallpaper: hasMainWallpaper,
+                                        adaptiveSurface: isAdaptiveActive ? surfaceBaseColor : nil,
+                                        adaptiveTile: isAdaptiveActive ? tileBaseColor : nil,
+                                        adaptiveAccent: isAdaptiveActive ? accentColor : nil,
+                                        tileGlassOpacity: min(0.92, max(0.42, cardBgOpacity + 0.18))
+                                    ) {
                                         let generator = UIImpactFeedbackGenerator(style: .medium)
                                         generator.impactOccurred()
                                         client.pressDeckButton(pageId: slide.pageId, buttonId: btn.id)
@@ -619,7 +632,7 @@ struct DashboardView: View {
                             }) {
                                 if active {
                                     Capsule()
-                                        .fill(Color.cyan)
+                                        .fill(accentColor)
                                         .frame(width: 16, height: 5)
                                 } else {
                                     Circle()
@@ -653,20 +666,53 @@ struct DashboardView: View {
         client.effectiveMainWallpaper != nil
     }
 
+    private var isAdaptiveActive: Bool {
+        hasMainWallpaper &&
+        client.wallpaperConfig.adaptiveThemeEnabled &&
+        client.wallpaperConfig.mainAccentHex != nil
+    }
+
+    private var surfaceBaseColor: Color {
+        isAdaptiveActive ? Color(hex: client.wallpaperConfig.mainSurfaceHex ?? "#141B2D") : Color(hex: "#141B2D")
+    }
+
+    private var tileBaseColor: Color {
+        isAdaptiveActive ? Color(hex: client.wallpaperConfig.mainTileHex ?? "#1E293B") : Color(hex: "#1E293B")
+    }
+
+    private var accentColor: Color {
+        isAdaptiveActive ? Color(hex: client.wallpaperConfig.mainAccentHex ?? "#38BDF8") : Color.cyan
+    }
+
+    private var accentForegroundColor: Color {
+        isAdaptiveActive ? Color.contrastingForeground(forHex: client.wallpaperConfig.mainAccentHex ?? "#38BDF8") : Color.black
+    }
+
     private var cardBgOpacity: Double {
         hasMainWallpaper ? min(max(0.10, client.wallpaperConfig.cardOpacity), 0.95) : 1.0
     }
 
     private var cardSurfaceColor: Color {
-        Color(hex: "#141B2D").opacity(cardBgOpacity)
+        surfaceBaseColor.opacity(cardBgOpacity)
     }
 
     private var pillSurfaceColor: Color {
-        Color(hex: "#1E293B").opacity(hasMainWallpaper ? max(0.35, cardBgOpacity) : 1.0)
+        tileBaseColor.opacity(hasMainWallpaper ? max(0.35, cardBgOpacity) : 1.0)
     }
 
     private var cardBorderColor: Color {
-        Color.white.opacity(hasMainWallpaper ? 0.14 : 0.06)
+        isAdaptiveActive
+            ? accentColor.opacity(0.24)
+            : Color.white.opacity(hasMainWallpaper ? 0.14 : 0.06)
+    }
+
+    private func syncPowerSaverFromConfig(_ cfg: WallpaperConfigMessage) {
+        powerSaver.applyRemoteSettings(
+            autoStandByEnabled: cfg.autoStandByEnabled,
+            standBySeconds: cfg.autoStandBySeconds,
+            autoDimEnabled: cfg.autoDimEnabled,
+            dimMinutes: cfg.autoDimMinutes
+        )
     }
 
     private func clampSlideIndex() {
@@ -691,6 +737,10 @@ private struct DeckTileButton: View {
     let button: DeckButton
     let tileHeight: CGFloat
     let hasWallpaper: Bool
+    let adaptiveSurface: Color?
+    let adaptiveTile: Color?
+    let adaptiveAccent: Color?
+    let tileGlassOpacity: Double
     let action: () -> Void
 
     @State private var isPressed = false
@@ -706,6 +756,9 @@ private struct DeckTileButton: View {
             let baseColor = Color(hex: button.colorHex)
             let uiImg = DeckIconCache.image(forBase64: button.iconImageBase64)
             let hasAppIcon = uiImg != nil
+            let useUniformGlass = adaptiveTile != nil && adaptiveSurface != nil
+            let symbolColor: Color = useUniformGlass ? (adaptiveAccent ?? .white) : .white
+
             VStack(spacing: 5) {
                 if let uiImg {
                     Image(uiImage: uiImg)
@@ -716,7 +769,7 @@ private struct DeckTileButton: View {
                 } else {
                     Image(systemName: button.icon.isEmpty ? "bolt.fill" : button.icon)
                         .font(.system(size: min(tileHeight * 0.28, 22), weight: .semibold))
-                        .foregroundColor(.white)
+                        .foregroundColor(symbolColor)
                 }
 
                 Text(button.label)
@@ -730,9 +783,10 @@ private struct DeckTileButton: View {
             .padding(.horizontal, 4)
             .background(
                 LinearGradient(
-                    gradient: Gradient(colors: hasAppIcon
-                        ? [baseColor.opacity(hasWallpaper ? 0.84 : 0.85), Color(hex: "#0F172A").opacity(hasWallpaper ? 0.82 : 0.92)]
-                        : [baseColor.opacity(hasWallpaper ? 0.88 : 0.95), baseColor.opacity(hasWallpaper ? 0.58 : 0.65)]),
+                    gradient: Gradient(colors: tileGradientColors(
+                        baseColor: baseColor,
+                        hasAppIcon: hasAppIcon
+                    )),
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
@@ -740,10 +794,27 @@ private struct DeckTileButton: View {
             .cornerRadius(12)
             .overlay(
                 RoundedRectangle(cornerRadius: 12)
-                    .stroke(Color.white.opacity(0.22), lineWidth: 1)
+                    .stroke(
+                        useUniformGlass
+                            ? (adaptiveAccent ?? Color.white).opacity(0.30)
+                            : Color.white.opacity(0.22),
+                        lineWidth: 1
+                    )
             )
             .scaleEffect(isPressed ? 0.93 : 1.0)
         }
         .buttonStyle(PlainButtonStyle())
+    }
+
+    private func tileGradientColors(baseColor: Color, hasAppIcon: Bool) -> [Color] {
+        if let adaptiveTile, let adaptiveSurface {
+            return [
+                adaptiveTile.opacity(tileGlassOpacity),
+                adaptiveSurface.opacity(min(0.92, tileGlassOpacity + 0.10))
+            ]
+        }
+        return hasAppIcon
+            ? [baseColor.opacity(hasWallpaper ? 0.84 : 0.85), Color(hex: "#0F172A").opacity(hasWallpaper ? 0.82 : 0.92)]
+            : [baseColor.opacity(hasWallpaper ? 0.88 : 0.95), baseColor.opacity(hasWallpaper ? 0.58 : 0.65)]
     }
 }

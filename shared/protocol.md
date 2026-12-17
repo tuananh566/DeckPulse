@@ -149,7 +149,18 @@ Server response:
   "standbyScaleMode": "fill",
   "dimOpacity": 0.25,
   "cardOpacity": 0.55,
-  "blurRadius": 0.0
+  "blurRadius": 0.0,
+  "adaptiveThemeEnabled": true,
+  "mainSurfaceHex": "#162033",
+  "mainTileHex": "#1E2D47",
+  "mainAccentHex": "#4CD4FF",
+  "standbySurfaceHex": "#162033",
+  "standbyTileHex": "#1E2D47",
+  "standbyAccentHex": "#4CD4FF",
+  "autoStandByEnabled": true,
+  "autoStandBySeconds": 60,
+  "autoDimEnabled": true,
+  "autoDimMinutes": 5
 }
 ```
 Full-resolution original image download (lossless binary, un-recompressed):

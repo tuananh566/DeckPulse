@@ -168,6 +168,17 @@ public class WallpaperConfigMessage
     [JsonPropertyName("dimOpacity")] public double DimOpacity { get; set; } = 0.25;
     [JsonPropertyName("cardOpacity")] public double CardOpacity { get; set; } = 0.55;
     [JsonPropertyName("blurRadius")] public double BlurRadius { get; set; } = 0.0;
+    [JsonPropertyName("adaptiveThemeEnabled")] public bool AdaptiveThemeEnabled { get; set; } = true;
+    [JsonPropertyName("mainSurfaceHex")] public string? MainSurfaceHex { get; set; }
+    [JsonPropertyName("mainTileHex")] public string? MainTileHex { get; set; }
+    [JsonPropertyName("mainAccentHex")] public string? MainAccentHex { get; set; }
+    [JsonPropertyName("standbySurfaceHex")] public string? StandbySurfaceHex { get; set; }
+    [JsonPropertyName("standbyTileHex")] public string? StandbyTileHex { get; set; }
+    [JsonPropertyName("standbyAccentHex")] public string? StandbyAccentHex { get; set; }
+    [JsonPropertyName("autoStandByEnabled")] public bool AutoStandByEnabled { get; set; } = true;
+    [JsonPropertyName("autoStandBySeconds")] public int AutoStandBySeconds { get; set; } = 60;
+    [JsonPropertyName("autoDimEnabled")] public bool AutoDimEnabled { get; set; } = true;
+    [JsonPropertyName("autoDimMinutes")] public int AutoDimMinutes { get; set; } = 5;
 }
 
 public class WallpaperSettings
@@ -182,6 +193,20 @@ public class WallpaperSettings
     public double DimOpacity { get; set; } = 0.25;
     public double CardOpacity { get; set; } = 0.55;
     public double BlurRadius { get; set; } = 0.0;
+    public string ThemeMode { get; set; } = "auto";
+    public string CustomSurfaceHex { get; set; } = "#141B2D";
+    public string CustomTileHex { get; set; } = "#1E293B";
+    public string CustomAccentHex { get; set; } = "#38BDF8";
+    public string? AutoMainSurfaceHex { get; set; }
+    public string? AutoMainTileHex { get; set; }
+    public string? AutoMainAccentHex { get; set; }
+    public string? AutoStandbySurfaceHex { get; set; }
+    public string? AutoStandbyTileHex { get; set; }
+    public string? AutoStandbyAccentHex { get; set; }
+    public bool AutoStandByEnabled { get; set; } = true;
+    public int AutoStandBySeconds { get; set; } = 60;
+    public bool AutoDimEnabled { get; set; } = true;
+    public int AutoDimMinutes { get; set; } = 5;
 }
 
 public class CompanionSettings

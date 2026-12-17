@@ -204,6 +204,17 @@ struct WallpaperConfigMessage: Codable, Equatable {
     var dimOpacity: Double = 0.25
     var cardOpacity: Double = 0.55
     var blurRadius: Double = 0.0
+    var adaptiveThemeEnabled: Bool = true
+    var mainSurfaceHex: String? = nil
+    var mainTileHex: String? = nil
+    var mainAccentHex: String? = nil
+    var standbySurfaceHex: String? = nil
+    var standbyTileHex: String? = nil
+    var standbyAccentHex: String? = nil
+    var autoStandByEnabled: Bool = true
+    var autoStandBySeconds: Int = 60
+    var autoDimEnabled: Bool = true
+    var autoDimMinutes: Int = 5
 
     init() {}
 
@@ -218,6 +229,17 @@ struct WallpaperConfigMessage: Codable, Equatable {
         dimOpacity = try c.decodeIfPresent(Double.self, forKey: .dimOpacity) ?? 0.25
         cardOpacity = try c.decodeIfPresent(Double.self, forKey: .cardOpacity) ?? 0.55
         blurRadius = try c.decodeIfPresent(Double.self, forKey: .blurRadius) ?? 0.0
+        adaptiveThemeEnabled = try c.decodeIfPresent(Bool.self, forKey: .adaptiveThemeEnabled) ?? true
+        mainSurfaceHex = try c.decodeIfPresent(String.self, forKey: .mainSurfaceHex)
+        mainTileHex = try c.decodeIfPresent(String.self, forKey: .mainTileHex)
+        mainAccentHex = try c.decodeIfPresent(String.self, forKey: .mainAccentHex)
+        standbySurfaceHex = try c.decodeIfPresent(String.self, forKey: .standbySurfaceHex)
+        standbyTileHex = try c.decodeIfPresent(String.self, forKey: .standbyTileHex)
+        standbyAccentHex = try c.decodeIfPresent(String.self, forKey: .standbyAccentHex)
+        autoStandByEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoStandByEnabled) ?? true
+        autoStandBySeconds = try c.decodeIfPresent(Int.self, forKey: .autoStandBySeconds) ?? 60
+        autoDimEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoDimEnabled) ?? true
+        autoDimMinutes = try c.decodeIfPresent(Int.self, forKey: .autoDimMinutes) ?? 5
     }
 }
 
@@ -265,5 +287,17 @@ extension Color {
             blue: Double(b) / 255.0,
             opacity: 1.0
         )
+    }
+
+    static func contrastingForeground(forHex hex: String) -> Color {
+        let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        guard cleaned.count == 6 else { return .black }
+        var int: UInt64 = 0
+        Scanner(string: cleaned).scanHexInt64(&int)
+        let r = Double((int >> 16) & 0xFF)
+        let g = Double((int >> 8) & 0xFF)
+        let b = Double(int & 0xFF)
+        let luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+        return luminance > 0.58 ? .black : .white
     }
 }

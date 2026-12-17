@@ -7,6 +7,8 @@ using System.Windows.Media.Imaging;
 using DeckPulse.Companion.Models;
 using DeckPulse.Companion.Services;
 using Microsoft.Win32;
+using Drawing = System.Drawing;
+using Forms = System.Windows.Forms;
 
 namespace DeckPulse.Companion.UI;
 
@@ -46,6 +48,7 @@ public partial class LayoutEditorWindow : Window
     private bool _pendingMainCleared;
     private string? _pendingStandbySourcePath;
     private bool _pendingStandbyCleared;
+    private readonly Dictionary<string, WallpaperPalette> _previewPaletteCache = new(StringComparer.OrdinalIgnoreCase);
 
     public LayoutEditorWindow(ConfigService config, WebSocketServerService server, ActionExecutorService executor)
     {
@@ -366,6 +369,18 @@ public partial class LayoutEditorWindow : Window
             wp.CardOpacity = Math.Round(CardOpacitySlider.Value / 100.0, 2);
             wp.BlurRadius = Math.Round(BlurRadiusSlider.Value, 1);
 
+            wp.ThemeMode = GetSelectedTag(ThemeModeBox, "auto");
+            wp.CustomSurfaceHex = NormalizeHex(CustomSurfaceHexInput.Text, "#141B2D");
+            wp.CustomTileHex = NormalizeHex(CustomTileHexInput.Text, "#1E293B");
+            wp.CustomAccentHex = NormalizeHex(CustomAccentHexInput.Text, "#38BDF8");
+
+            wp.AutoStandByEnabled = AutoStandByCheck.IsChecked == true;
+            if (int.TryParse(GetSelectedTag(AutoStandBySecBox, "60"), out var standBySec))
+                wp.AutoStandBySeconds = Math.Clamp(standBySec, 15, 3600);
+            wp.AutoDimEnabled = AutoDimCheck.IsChecked == true;
+            if (int.TryParse(GetSelectedTag(AutoDimMinBox, "5"), out var dimMin))
+                wp.AutoDimMinutes = Math.Clamp(dimMin, 1, 60);
+
             _pendingMainSourcePath = null;
             _pendingMainCleared = false;
             _pendingStandbySourcePath = null;
@@ -399,6 +414,16 @@ public partial class LayoutEditorWindow : Window
         DimOpacitySlider.Value = Math.Clamp(Math.Round(wp.DimOpacity * 100.0), 0, 85);
         CardOpacitySlider.Value = Math.Clamp(Math.Round(wp.CardOpacity * 100.0), 10, 95);
         BlurRadiusSlider.Value = Math.Clamp(Math.Round(wp.BlurRadius), 0, 20);
+
+        SelectComboByTag(ThemeModeBox, wp.ThemeMode);
+        CustomSurfaceHexInput.Text = NormalizeHex(wp.CustomSurfaceHex, "#141B2D");
+        CustomTileHexInput.Text = NormalizeHex(wp.CustomTileHex, "#1E293B");
+        CustomAccentHexInput.Text = NormalizeHex(wp.CustomAccentHex, "#38BDF8");
+
+        AutoStandByCheck.IsChecked = wp.AutoStandByEnabled;
+        SelectComboByTag(AutoStandBySecBox, wp.AutoStandBySeconds.ToString());
+        AutoDimCheck.IsChecked = wp.AutoDimEnabled;
+        SelectComboByTag(AutoDimMinBox, wp.AutoDimMinutes.ToString());
 
         _pendingMainSourcePath = null;
         _pendingMainCleared = false;
@@ -453,6 +478,52 @@ public partial class LayoutEditorWindow : Window
         RefreshWallpaperPreviews();
     }
 
+    private void OnCustomColorTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!IsLoaded || _suppressWallpaperEvents) return;
+        RefreshWallpaperPreviews();
+    }
+
+    private void OnCopyAutoToCustomClick(object sender, RoutedEventArgs e)
+    {
+        string? mainPath = _pendingMainCleared
+            ? null
+            : (!string.IsNullOrWhiteSpace(_pendingMainSourcePath)
+                ? _pendingMainSourcePath
+                : _config.GetWallpaperFilePath("main"));
+
+        var auto = GetOrExtractPreviewPalette(mainPath) ?? new WallpaperPalette("#141B2D", "#1E293B", "#38BDF8");
+        _suppressWallpaperEvents = true;
+        CustomSurfaceHexInput.Text = auto.SurfaceHex;
+        CustomTileHexInput.Text = auto.TileHex;
+        CustomAccentHexInput.Text = auto.AccentHex;
+        SelectComboByTag(ThemeModeBox, "custom");
+        _suppressWallpaperEvents = false;
+        RefreshWallpaperPreviews();
+    }
+
+    private void OnPickCustomColorClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string slot) return;
+        TextBox targetBox = slot switch
+        {
+            "surface" => CustomSurfaceHexInput,
+            "tile" => CustomTileHexInput,
+            _ => CustomAccentHexInput
+        };
+
+        var current = ParseColor(NormalizeHex(targetBox.Text, "#38BDF8"), Color.FromRgb(56, 189, 248));
+        using var dialog = new Forms.ColorDialog
+        {
+            FullOpen = true,
+            Color = Drawing.Color.FromArgb(current.R, current.G, current.B)
+        };
+        if (dialog.ShowDialog() == Forms.DialogResult.OK)
+        {
+            targetBox.Text = $"#{dialog.Color.R:X2}{dialog.Color.G:X2}{dialog.Color.B:X2}";
+        }
+    }
+
     private void OnResetWallpaperStyleClick(object sender, RoutedEventArgs e)
     {
         _suppressWallpaperEvents = true;
@@ -474,6 +545,9 @@ public partial class LayoutEditorWindow : Window
         CardOpacityValueText.Text = $"{(int)Math.Round(CardOpacitySlider.Value)}%";
         BlurRadiusValueText.Text = $"{(int)Math.Round(BlurRadiusSlider.Value)} px";
 
+        AutoStandBySecBox.IsEnabled = AutoStandByCheck.IsChecked == true;
+        AutoDimMinBox.IsEnabled = AutoDimCheck.IsChecked == true;
+
         // Resolve Main file path
         string? mainPath = _pendingMainCleared
             ? null
@@ -481,16 +555,71 @@ public partial class LayoutEditorWindow : Window
                 ? _pendingMainSourcePath
                 : _config.GetWallpaperFilePath("main"));
 
+        string? customStandbyPath = _pendingStandbyCleared
+            ? null
+            : (!string.IsNullOrWhiteSpace(_pendingStandbySourcePath)
+                ? _pendingStandbySourcePath
+                : GetSavedCustomStandbyPath());
+
+        string? effectiveStandbyPath = useSame ? mainPath : customStandbyPath;
+
+        string themeMode = GetSelectedTag(ThemeModeBox, "auto");
+        AutoPalettePanel.Visibility = themeMode == "auto" ? Visibility.Visible : Visibility.Collapsed;
+        CustomPalettePanel.Visibility = themeMode == "custom" ? Visibility.Visible : Visibility.Collapsed;
+
+        string customSurfHex = NormalizeHex(CustomSurfaceHexInput.Text, "#141B2D");
+        string customTileHex = NormalizeHex(CustomTileHexInput.Text, "#1E293B");
+        string customAccentHex = NormalizeHex(CustomAccentHexInput.Text, "#38BDF8");
+        CustomSurfaceSwatch.Background = new SolidColorBrush(ParseColor(customSurfHex, Color.FromRgb(20, 27, 45)));
+        CustomTileSwatch.Background = new SolidColorBrush(ParseColor(customTileHex, Color.FromRgb(30, 41, 59)));
+        CustomAccentSwatch.Background = new SolidColorBrush(ParseColor(customAccentHex, Color.FromRgb(56, 189, 248)));
+
+        WallpaperPalette? mainAuto = GetOrExtractPreviewPalette(mainPath);
+        WallpaperPalette autoDisplay = mainAuto ?? new WallpaperPalette("#141B2D", "#1E293B", "#38BDF8");
+        AutoSurfaceSwatch.Background = new SolidColorBrush(ParseColor(autoDisplay.SurfaceHex, Color.FromRgb(20, 27, 45)));
+        AutoSurfaceHexText.Text = $"Khung: {autoDisplay.SurfaceHex}";
+        AutoTileSwatch.Background = new SolidColorBrush(ParseColor(autoDisplay.TileHex, Color.FromRgb(30, 41, 59)));
+        AutoTileHexText.Text = $"Ô nút: {autoDisplay.TileHex}";
+        AutoAccentSwatch.Background = new SolidColorBrush(ParseColor(autoDisplay.AccentHex, Color.FromRgb(56, 189, 248)));
+        AutoAccentHexText.Text = $"Nhấn: {autoDisplay.AccentHex}";
+
+        WallpaperPalette mainResolved = ResolvePreviewPalette(themeMode, mainPath != null, mainAuto, customSurfHex, customTileHex, customAccentHex);
+        WallpaperPalette standbyResolved = ResolvePreviewPalette(themeMode, effectiveStandbyPath != null, GetOrExtractPreviewPalette(effectiveStandbyPath), customSurfHex, customTileHex, customAccentHex);
+
+        // Apply Main preview
         string mainScale = GetSelectedTag(MainScaleModeBox, "fill");
         MainWallpaperPreviewImage.Source = LoadPreviewBitmap(mainPath);
         MainWallpaperPreviewImage.Stretch = mainScale == "fit" ? Stretch.Uniform : Stretch.UniformToFill;
         MainWallpaperBlurEffect.Radius = blurRadius;
         MainWallpaperDimOverlay.Opacity = dimOpacity;
-        UpdatePreviewCardOpacity(MainWallpaperCardPreview, Color.FromRgb(20, 27, 45), mainPath != null ? cardOpacity : 0.96);
-        UpdatePreviewCardOpacity(MainWallpaperDeckPreview, Color.FromRgb(20, 27, 45), mainPath != null ? cardOpacity : 0.96);
+
+        Color mainSurfColor = ParseColor(mainResolved.SurfaceHex, Color.FromRgb(20, 27, 45));
+        Color mainTileColor = ParseColor(mainResolved.TileHex, Color.FromRgb(30, 41, 59));
+        Color mainAccentColor = ParseColor(mainResolved.AccentHex, Color.FromRgb(56, 189, 248));
+        Color mainAccentFg = GetContrastingForeground(mainAccentColor);
+
+        UpdatePreviewCardOpacity(MainWallpaperCardPreview, mainSurfColor, mainPath != null ? cardOpacity : 0.96);
+        UpdatePreviewCardOpacity(MainWallpaperDeckPreview, mainSurfColor, mainPath != null ? cardOpacity : 0.96);
+        MainPreviewAccentPill.Background = new SolidColorBrush(mainAccentColor);
+        MainPreviewAccentText.Foreground = new SolidColorBrush(mainAccentFg);
+
+        bool mainUniformTile = mainPath != null && themeMode != "off";
+        double tileOp = mainUniformTile ? Math.Min(0.92, Math.Max(0.45, cardOpacity + 0.22)) : 0.95;
+        Brush tileBorder = mainUniformTile
+            ? new SolidColorBrush(Color.FromArgb(80, mainAccentColor.R, mainAccentColor.G, mainAccentColor.B))
+            : new SolidColorBrush(Color.FromArgb(68, 255, 255, 255));
+        MainPreviewTile1.Background = new SolidColorBrush(mainUniformTile ? mainTileColor : Color.FromRgb(37, 99, 235)) { Opacity = tileOp };
+        MainPreviewTile2.Background = new SolidColorBrush(mainUniformTile ? mainTileColor : Color.FromRgb(220, 38, 38)) { Opacity = tileOp };
+        MainPreviewTile3.Background = new SolidColorBrush(mainUniformTile ? mainTileColor : Color.FromRgb(185, 28, 28)) { Opacity = tileOp };
+        MainPreviewTile1.BorderBrush = tileBorder;
+        MainPreviewTile2.BorderBrush = tileBorder;
+        MainPreviewTile3.BorderBrush = tileBorder;
+        MainPreviewTile2Icon.Foreground = new SolidColorBrush(mainUniformTile ? mainAccentColor : Colors.White);
+        MainPreviewTile3Icon.Foreground = new SolidColorBrush(mainUniformTile ? mainAccentColor : Colors.White);
+
         MainWallpaperInfoText.Text = FormatWallpaperInfo(mainPath, _pendingMainSourcePath != null || _pendingMainCleared);
 
-        // StandBy panel state & preview
+        // Apply StandBy preview (including when sharing Main image)
         StandbyCustomPanel.Visibility = useSame ? Visibility.Collapsed : Visibility.Visible;
         if (useSame)
         {
@@ -500,21 +629,76 @@ public partial class LayoutEditorWindow : Window
         }
         else
         {
-            string? standbyPath = _pendingStandbyCleared
-                ? null
-                : (!string.IsNullOrWhiteSpace(_pendingStandbySourcePath)
-                    ? _pendingStandbySourcePath
-                    : GetSavedCustomStandbyPath());
-
-            string standbyScale = GetSelectedTag(StandbyScaleModeBox, "fill");
-            StandbyWallpaperPreviewImage.Source = LoadPreviewBitmap(standbyPath);
-            StandbyWallpaperPreviewImage.Stretch = standbyScale == "fit" ? Stretch.Uniform : Stretch.UniformToFill;
-            StandbyWallpaperBlurEffect.Radius = blurRadius;
-            StandbyWallpaperDimOverlay.Opacity = dimOpacity;
-            UpdatePreviewCardOpacity(StandbyWallpaperClockPreview, Color.FromRgb(13, 19, 34), standbyPath != null ? cardOpacity : 0.96);
-            UpdatePreviewCardOpacity(StandbyWallpaperMediaPreview, Color.FromRgb(13, 19, 34), standbyPath != null ? cardOpacity : 0.96);
-            StandbyWallpaperInfoText.Text = FormatWallpaperInfo(standbyPath, _pendingStandbySourcePath != null || _pendingStandbyCleared);
+            StandbyWallpaperInfoText.Text = FormatWallpaperInfo(customStandbyPath, _pendingStandbySourcePath != null || _pendingStandbyCleared);
         }
+
+        string standbyScale = useSame ? mainScale : GetSelectedTag(StandbyScaleModeBox, "fill");
+        StandbyWallpaperPreviewImage.Source = LoadPreviewBitmap(effectiveStandbyPath);
+        StandbyWallpaperPreviewImage.Stretch = standbyScale == "fit" ? Stretch.Uniform : Stretch.UniformToFill;
+        StandbyWallpaperBlurEffect.Radius = blurRadius;
+        StandbyWallpaperDimOverlay.Opacity = dimOpacity;
+
+        Color standbySurfColor = ParseColor(standbyResolved.SurfaceHex, Color.FromRgb(13, 19, 34));
+        Color standbyAccentColor = ParseColor(standbyResolved.AccentHex, Color.FromRgb(56, 189, 248));
+        Color standbyAccentFg = GetContrastingForeground(standbyAccentColor);
+
+        UpdatePreviewCardOpacity(StandbyWallpaperMediaPreview, standbySurfColor, effectiveStandbyPath != null ? cardOpacity : 0.96);
+        StandbyPreviewAccentBar.Background = new SolidColorBrush(standbyAccentColor);
+        StandbyPreviewAccentText.Foreground = new SolidColorBrush(standbyAccentFg);
+    }
+
+    private WallpaperPalette? GetOrExtractPreviewPalette(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            return null;
+        if (_previewPaletteCache.TryGetValue(path, out var cached))
+            return cached;
+        var extracted = WallpaperPaletteExtractor.ExtractFromFile(path);
+        if (extracted != null)
+            _previewPaletteCache[path] = extracted.Value;
+        return extracted;
+    }
+
+    private static WallpaperPalette ResolvePreviewPalette(
+        string mode,
+        bool hasImage,
+        WallpaperPalette? autoPalette,
+        string customSurfHex,
+        string customTileHex,
+        string customAccentHex)
+    {
+        if (!hasImage || mode == "off")
+            return new WallpaperPalette("#141B2D", "#1E293B", "#38BDF8");
+        if (mode == "custom")
+            return new WallpaperPalette(customSurfHex, customTileHex, customAccentHex);
+        return autoPalette ?? new WallpaperPalette("#141B2D", "#1E293B", "#38BDF8");
+    }
+
+    private static string NormalizeHex(string? raw, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return fallback;
+        var cleaned = raw.Trim().TrimStart('#');
+        if (cleaned.Length == 6 && cleaned.All(Uri.IsHexDigit))
+            return "#" + cleaned.ToUpperInvariant();
+        return fallback;
+    }
+
+    private static Color ParseColor(string hex, Color fallback)
+    {
+        try
+        {
+            return (Color)ColorConverter.ConvertFromString(hex);
+        }
+        catch
+        {
+            return fallback;
+        }
+    }
+
+    private static Color GetContrastingForeground(Color bg)
+    {
+        double luminance = (0.299 * bg.R + 0.587 * bg.G + 0.114 * bg.B) / 255.0;
+        return luminance > 0.58 ? Colors.Black : Colors.White;
     }
 
     private string? GetSavedCustomStandbyPath()

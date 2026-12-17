@@ -27,6 +27,7 @@ struct SmoothSeekSlider: View {
     let positionSec: Double
     let durationSec: Double
     var showTimeLabels: Bool = false
+    var accentColor: Color = .cyan
     let onEditingStarted: () -> Void
     let onCommitSeek: (Double) -> Void
 
@@ -84,7 +85,7 @@ struct SmoothSeekSlider: View {
                 }
             }
         )
-        .accentColor(.cyan)
+        .accentColor(accentColor)
     }
 
     private func formatTime(_ seconds: Double) -> String {

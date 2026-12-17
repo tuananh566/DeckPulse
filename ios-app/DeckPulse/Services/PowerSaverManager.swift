@@ -36,6 +36,18 @@ final class PowerSaverManager: ObservableObject {
         }
     }
 
+    @Published var dimAfterSeconds: TimeInterval {
+        didSet {
+            UserDefaults.standard.set(dimAfterSeconds, forKey: dimSecondsKey)
+        }
+    }
+
+    @Published var standByAfterSeconds: TimeInterval {
+        didSet {
+            UserDefaults.standard.set(standByAfterSeconds, forKey: standBySecondsKey)
+        }
+    }
+
     enum StandByOrigin: Equatable {
         case none
         case automatic
@@ -46,12 +58,12 @@ final class PowerSaverManager: ObservableObject {
     @Published var isStandByMode: Bool = false
     @Published var standByOrigin: StandByOrigin = .none
 
-    private let dimAfterSeconds: TimeInterval = 300
-    private let standByAfterSeconds: TimeInterval = 60
     private let dimBrightness: CGFloat = 0.10
 
     private let autoDimKey = "deckpulse.power.autoDim.v1"
     private let autoStandByKey = "deckpulse.power.autoStandBy.v1"
+    private let dimSecondsKey = "deckpulse.power.dimSeconds.v1"
+    private let standBySecondsKey = "deckpulse.power.standBySeconds.v1"
 
     private var lastInteractionDate = Date()
     private var savedBrightness: CGFloat?
@@ -63,8 +75,35 @@ final class PowerSaverManager: ObservableObject {
     init() {
         self.autoDimEnabled = UserDefaults.standard.object(forKey: autoDimKey) as? Bool ?? true
         self.autoStandByEnabled = UserDefaults.standard.object(forKey: autoStandByKey) as? Bool ?? true
+        let savedDim = UserDefaults.standard.double(forKey: dimSecondsKey)
+        self.dimAfterSeconds = savedDim >= 60 ? savedDim : 300
+        let savedStandBy = UserDefaults.standard.double(forKey: standBySecondsKey)
+        self.standByAfterSeconds = savedStandBy >= 15 ? savedStandBy : 60
         setupLifecycleObservers()
         startTimer()
+    }
+
+    func applyRemoteSettings(
+        autoStandByEnabled: Bool,
+        standBySeconds: Int,
+        autoDimEnabled: Bool,
+        dimMinutes: Int
+    ) {
+        let clampedStandBy = TimeInterval(min(max(15, standBySeconds), 3600))
+        let clampedDim = TimeInterval(min(max(1, dimMinutes), 60) * 60)
+
+        if self.autoStandByEnabled != autoStandByEnabled {
+            self.autoStandByEnabled = autoStandByEnabled
+        }
+        if self.standByAfterSeconds != clampedStandBy {
+            self.standByAfterSeconds = clampedStandBy
+        }
+        if self.autoDimEnabled != autoDimEnabled {
+            self.autoDimEnabled = autoDimEnabled
+        }
+        if self.dimAfterSeconds != clampedDim {
+            self.dimAfterSeconds = clampedDim
+        }
     }
 
     deinit {

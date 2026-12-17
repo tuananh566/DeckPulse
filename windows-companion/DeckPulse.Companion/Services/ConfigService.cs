@@ -113,16 +113,23 @@ public class ConfigService
 
         var wp = Settings.Wallpaper;
         string? previousFile = normalized == "main" ? wp.MainFileName : wp.StandbyFileName;
+        var palette = WallpaperPaletteExtractor.ExtractFromFile(destPath);
 
         if (normalized == "main")
         {
             wp.MainFileName = destFileName;
             wp.MainHash = hash;
+            wp.AutoMainSurfaceHex = palette?.SurfaceHex;
+            wp.AutoMainTileHex = palette?.TileHex;
+            wp.AutoMainAccentHex = palette?.AccentHex;
         }
         else
         {
             wp.StandbyFileName = destFileName;
             wp.StandbyHash = hash;
+            wp.AutoStandbySurfaceHex = palette?.SurfaceHex;
+            wp.AutoStandbyTileHex = palette?.TileHex;
+            wp.AutoStandbyAccentHex = palette?.AccentHex;
         }
 
         DeleteWallpaperFileBestEffort(previousFile);
@@ -138,12 +145,18 @@ public class ConfigService
             DeleteWallpaperFileBestEffort(wp.MainFileName);
             wp.MainFileName = null;
             wp.MainHash = null;
+            wp.AutoMainSurfaceHex = null;
+            wp.AutoMainTileHex = null;
+            wp.AutoMainAccentHex = null;
         }
         else if (normalized == "standby")
         {
             DeleteWallpaperFileBestEffort(wp.StandbyFileName);
             wp.StandbyFileName = null;
             wp.StandbyHash = null;
+            wp.AutoStandbySurfaceHex = null;
+            wp.AutoStandbyTileHex = null;
+            wp.AutoStandbyAccentHex = null;
         }
     }
 
@@ -160,6 +173,68 @@ public class ConfigService
             : null;
         string? standbyHash = (standbyPath != null && File.Exists(standbyPath)) ? wp.StandbyHash : null;
 
+        var mode = (wp.ThemeMode ?? "auto").Trim().ToLowerInvariant();
+        bool adaptiveEnabled = mode != "off";
+
+        string? mainSurf = null, mainTile = null, mainAccent = null;
+        string? standbySurf = null, standbyTile = null, standbyAccent = null;
+
+        if (mode == "custom")
+        {
+            mainSurf = wp.CustomSurfaceHex;
+            mainTile = wp.CustomTileHex;
+            mainAccent = wp.CustomAccentHex;
+            standbySurf = wp.CustomSurfaceHex;
+            standbyTile = wp.CustomTileHex;
+            standbyAccent = wp.CustomAccentHex;
+        }
+        else if (mode == "auto")
+        {
+            if (mainHash != null)
+            {
+                if (string.IsNullOrWhiteSpace(wp.AutoMainSurfaceHex) ||
+                    string.IsNullOrWhiteSpace(wp.AutoMainTileHex) ||
+                    string.IsNullOrWhiteSpace(wp.AutoMainAccentHex))
+                {
+                    var p = WallpaperPaletteExtractor.ExtractFromFile(mainPath);
+                    if (p != null)
+                    {
+                        wp.AutoMainSurfaceHex = p.Value.SurfaceHex;
+                        wp.AutoMainTileHex = p.Value.TileHex;
+                        wp.AutoMainAccentHex = p.Value.AccentHex;
+                    }
+                }
+                mainSurf = wp.AutoMainSurfaceHex;
+                mainTile = wp.AutoMainTileHex;
+                mainAccent = wp.AutoMainAccentHex;
+            }
+
+            if (wp.UseSameForStandBy)
+            {
+                standbySurf = mainSurf;
+                standbyTile = mainTile;
+                standbyAccent = mainAccent;
+            }
+            else if (standbyHash != null)
+            {
+                if (string.IsNullOrWhiteSpace(wp.AutoStandbySurfaceHex) ||
+                    string.IsNullOrWhiteSpace(wp.AutoStandbyTileHex) ||
+                    string.IsNullOrWhiteSpace(wp.AutoStandbyAccentHex))
+                {
+                    var p = WallpaperPaletteExtractor.ExtractFromFile(standbyPath);
+                    if (p != null)
+                    {
+                        wp.AutoStandbySurfaceHex = p.Value.SurfaceHex;
+                        wp.AutoStandbyTileHex = p.Value.TileHex;
+                        wp.AutoStandbyAccentHex = p.Value.AccentHex;
+                    }
+                }
+                standbySurf = wp.AutoStandbySurfaceHex;
+                standbyTile = wp.AutoStandbyTileHex;
+                standbyAccent = wp.AutoStandbyAccentHex;
+            }
+        }
+
         return new WallpaperConfigMessage
         {
             MainHash = mainHash,
@@ -169,7 +244,18 @@ public class ConfigService
             StandbyScaleMode = wp.UseSameForStandBy ? wp.MainScaleMode : wp.StandbyScaleMode,
             DimOpacity = Math.Clamp(wp.DimOpacity, 0.0, 0.85),
             CardOpacity = Math.Clamp(wp.CardOpacity, 0.10, 0.95),
-            BlurRadius = Math.Clamp(wp.BlurRadius, 0.0, 20.0)
+            BlurRadius = Math.Clamp(wp.BlurRadius, 0.0, 20.0),
+            AdaptiveThemeEnabled = adaptiveEnabled,
+            MainSurfaceHex = mainSurf,
+            MainTileHex = mainTile,
+            MainAccentHex = mainAccent,
+            StandbySurfaceHex = standbySurf,
+            StandbyTileHex = standbyTile,
+            StandbyAccentHex = standbyAccent,
+            AutoStandByEnabled = wp.AutoStandByEnabled,
+            AutoStandBySeconds = Math.Clamp(wp.AutoStandBySeconds, 15, 3600),
+            AutoDimEnabled = wp.AutoDimEnabled,
+            AutoDimMinutes = Math.Clamp(wp.AutoDimMinutes, 1, 60)
         };
     }
 

@@ -11,6 +11,7 @@ struct TelemetryOverviewGridView: View {
     let tileGlassOpacity: Double
     let hasWallpaper: Bool
     let onSelectDetail: (StatusDetailKind) -> Void
+    let onSelectMouse: () -> Void
 
     var body: some View {
         let pc = client.pcTelemetry
@@ -26,7 +27,7 @@ struct TelemetryOverviewGridView: View {
                 ramTile(pc: pc, height: tileHeight)
                 diskTile(pc: pc, height: tileHeight)
                 laptopBatteryTile(pc: pc, height: tileHeight)
-                iphoneBatteryTile(height: tileHeight)
+                peripheralsBatteryTile(height: tileHeight)
             }
         }
     }
@@ -59,16 +60,21 @@ struct TelemetryOverviewGridView: View {
     }
 
     private func gpuTile(pc: PcTelemetry, height: CGFloat) -> some View {
-        let primary = pc.gpus.first(where: { $0.isDiscrete }) ?? pc.gpus.first
-        let title = primary?.shortName.isEmpty == false ? primary!.shortName : "GPU"
-        let load = primary?.load ?? pc.gpuLoad
-        let temp = primary?.temp ?? pc.gpuTemp
-        let vramUsed = primary?.vramUsedGb ?? pc.gpuVramUsedGb
-        let vramTotal = primary?.vramTotalGb ?? pc.gpuVramTotalGb
-        let history = (primary != nil ? client.gpuLoadHistories[primary!.id] : nil) ?? client.gpuLoadHistory
+        let active = client.activeGpu
+        let title = active?.shortName.isEmpty == false ? active!.shortName : "GPU"
+        let load = active?.load ?? pc.gpuLoad
+        let temp = active?.temp ?? pc.gpuTemp
+        let vramUsed = active?.vramUsedGb ?? pc.gpuVramUsedGb
+        let vramTotal = active?.vramTotalGb ?? pc.gpuVramTotalGb
+        let history = client.activeGpuLoadHistory
 
         return overviewCard(height: height, kind: .gpu) {
-            tileHeader(icon: "rectangle.3.group", title: title, iconColor: .purple)
+            tileHeader(
+                icon: "rectangle.3.group",
+                title: title,
+                iconColor: .purple,
+                badge: pc.gpus.count > 1 ? "\(pc.gpus.count) GPU" : nil
+            )
 
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("\(Int(load))%")
@@ -79,7 +85,7 @@ struct TelemetryOverviewGridView: View {
                     .foregroundColor(temp >= 85 ? .orange : .purple)
             }
 
-            Text(vramTotal > 0 ? String(format: "VRAM %.1f/%.0f GB", vramUsed, vramTotal) : (pc.gpus.count > 1 ? "\(pc.gpus.count) GPU hoạt động" : "GPU Telemetry"))
+            Text(vramTotal > 0 ? String(format: "VRAM %.1f/%.0f GB", vramUsed, vramTotal) : "Chạm để chọn / xem GPU")
                 .font(.system(size: 9.5, weight: .medium))
                 .foregroundColor(.gray)
                 .lineLimit(1)
@@ -108,9 +114,10 @@ struct TelemetryOverviewGridView: View {
                 .foregroundColor(.gray)
                 .lineLimit(1)
 
-            Spacer(minLength: 4)
+            Spacer(minLength: 2)
 
-            progressBar(ratio: pct, color: pct > 0.85 ? .orange : .green)
+            MiniOverviewSparkline(values: client.ramPercentHistory, color: pct > 0.85 ? .orange : .green, maxValue: 100)
+                .frame(height: 24)
         }
     }
 
@@ -118,10 +125,24 @@ struct TelemetryOverviewGridView: View {
         let total = max(pc.diskTotalGb, 1)
         let used = max(0, pc.diskTotalGb - pc.diskFreeGb)
         let ratio = min(max(used / total, 0), 1)
-        let tempBadge = pc.ssdMaxTempC != nil ? String(format: "%.0f°C", pc.ssdMaxTempC!) : nil
+
+        let ssdTempsSummary: String = {
+            if !pc.ssds.isEmpty {
+                return pc.ssds.map { String(format: "%.0f°", $0.tempC) }.joined(separator: " · ")
+            }
+            if let maxT = pc.ssdMaxTempC {
+                return String(format: "%.0f°C", maxT)
+            }
+            return ""
+        }()
 
         return overviewCard(height: height, kind: .disk) {
-            tileHeader(icon: "internaldrive", title: "Ổ cứng", iconColor: .blue, badge: tempBadge)
+            tileHeader(
+                icon: "internaldrive",
+                title: "Ổ cứng",
+                iconColor: .blue,
+                badge: pc.ssds.isEmpty && pc.ssdMaxTempC != nil ? String(format: "%.0f°C", pc.ssdMaxTempC!) : nil
+            )
 
             Text(String(format: "%.0fG trống", pc.diskFreeGb))
                 .font(.system(size: 17, weight: .bold, design: .monospaced))
@@ -129,10 +150,23 @@ struct TelemetryOverviewGridView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
 
-            Text(String(format: "Tổng %.0f GB (%d ổ)", pc.diskTotalGb, max(pc.drives.count, 1)))
-                .font(.system(size: 9.5, weight: .medium))
-                .foregroundColor(.gray)
-                .lineLimit(1)
+            if !ssdTempsSummary.isEmpty {
+                HStack(spacing: 3) {
+                    Image(systemName: "thermometer")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundColor(.orange)
+                    Text("SSD: \(ssdTempsSummary)")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundColor(.orange)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+            } else {
+                Text(String(format: "Tổng %.0f GB (%d ổ)", pc.diskTotalGb, max(pc.drives.count, 1)))
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundColor(.gray)
+                    .lineLimit(1)
+            }
 
             Spacer(minLength: 4)
 
@@ -179,38 +213,90 @@ struct TelemetryOverviewGridView: View {
         }
     }
 
-    private func iphoneBatteryTile(height: CGFloat) -> some View {
-        let pctRatio = min(max(Double(deviceBattery.levelPercent) / 100.0, 0), 1)
-        let tint = deviceBattery.accentColor
+    private func peripheralsBatteryTile(height: CGFloat) -> some View {
+        let iphoneRatio = min(max(Double(deviceBattery.levelPercent) / 100.0, 0), 1)
+        let mouseColor: Color = client.mouse.connected
+            ? (client.mouse.batteryPercent <= 20 ? .red : .green)
+            : .gray
+        let mouseRatio = client.mouse.connected
+            ? min(max(Double(client.mouse.batteryPercent) / 100.0, 0), 1)
+            : 0.0
 
-        return overviewCard(height: height, kind: .battery) {
-            tileHeader(
-                icon: "iphone",
-                title: "Pin iPhone",
-                iconColor: tint,
-                badge: deviceBattery.isLowPowerMode ? "Tiết kiệm" : nil
-            )
-
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text("\(deviceBattery.levelPercent)%")
-                    .font(.system(size: 20, weight: .bold, design: .monospaced))
-                    .foregroundColor(.white)
-                if deviceBattery.isCharging {
-                    Image(systemName: "bolt.fill")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(.green)
+        return VStack(spacing: 5) {
+            // Top half: iPhone battery
+            Button(action: { onSelectDetail(.battery) }) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "iphone")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(deviceBattery.accentColor)
+                        Text("iPhone")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(.white.opacity(0.9))
+                        if deviceBattery.isCharging {
+                            Image(systemName: "bolt.fill")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundColor(.green)
+                        }
+                        Spacer(minLength: 2)
+                        Text("\(deviceBattery.levelPercent)%")
+                            .font(.system(size: 13, weight: .bold, design: .monospaced))
+                            .foregroundColor(deviceBattery.accentColor)
+                    }
+                    progressBar(ratio: iphoneRatio, color: deviceBattery.accentColor)
                 }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(PlainButtonStyle())
 
-            Text(deviceBattery.stateLabel)
-                .font(.system(size: 9.5, weight: .semibold))
-                .foregroundColor(tint)
-                .lineLimit(1)
+            Rectangle()
+                .fill(Color.white.opacity(0.09))
+                .frame(height: 1)
 
-            Spacer(minLength: 4)
-
-            progressBar(ratio: pctRatio, color: tint)
+            // Bottom half: ATK Mouse battery
+            Button(action: onSelectMouse) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "magicmouse.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(mouseColor)
+                        Text("Chuột")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(.white.opacity(0.9))
+                        if client.mouse.isCharging {
+                            Image(systemName: "bolt.fill")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundColor(.green)
+                        }
+                        Spacer(minLength: 2)
+                        Text(client.mouse.connected ? "\(client.mouse.batteryPercent)%" : "--")
+                            .font(.system(size: 13, weight: .bold, design: .monospaced))
+                            .foregroundColor(mouseColor)
+                    }
+                    progressBar(ratio: mouseRatio, color: mouseColor)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PlainButtonStyle())
         }
+        .padding(10)
+        .frame(maxWidth: .infinity, maxHeight: height)
+        .frame(height: height)
+        .background(
+            LinearGradient(
+                gradient: Gradient(colors: [
+                    tileColor.opacity(hasWallpaper ? tileGlassOpacity : 0.92),
+                    surfaceColor.opacity(hasWallpaper ? min(0.92, tileGlassOpacity + 0.08) : 0.98)
+                ]),
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
+        .cornerRadius(12)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(borderColor, lineWidth: 1)
+        )
     }
 
     // MARK: - Helpers

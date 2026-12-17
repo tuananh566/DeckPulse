@@ -70,8 +70,19 @@ public sealed class HardwareMonitorService : IDisposable
                             break;
                         case HardwareType.Storage:
                             var t = ReadStorageTemp(hardware);
-                            if (t.HasValue && (!ssdMaxTemp.HasValue || t.Value > ssdMaxTemp.Value))
-                                ssdMaxTemp = t.Value;
+                            if (t.HasValue)
+                            {
+                                result.Ssds.Add(new SsdTempItem
+                                {
+                                    Id = $"ssd-{result.Ssds.Count}",
+                                    Name = string.IsNullOrWhiteSpace(hardware.Name)
+                                        ? $"SSD {result.Ssds.Count + 1}"
+                                        : hardware.Name.Trim(),
+                                    TempC = t.Value
+                                });
+                                if (!ssdMaxTemp.HasValue || t.Value > ssdMaxTemp.Value)
+                                    ssdMaxTemp = t.Value;
+                            }
                             break;
                     }
                 }

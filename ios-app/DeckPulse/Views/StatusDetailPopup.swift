@@ -46,8 +46,6 @@ struct StatusDetailPopup: View {
     let kind: StatusDetailKind
     let onDismiss: () -> Void
 
-    @State private var selectedGpuId: String = ""
-
     var body: some View {
         ZStack {
             Color.black.opacity(0.62)
@@ -208,7 +206,7 @@ struct StatusDetailPopup: View {
     private var gpuDetailContent: some View {
         let pc = client.pcTelemetry
         let gpus = pc.gpus
-        let selectedGpu: GpuTelemetryItem? = gpus.first(where: { $0.id == selectedGpuId }) ?? gpus.first
+        let selectedGpu: GpuTelemetryItem? = client.activeGpu
 
         let gpuId = selectedGpu?.id ?? ""
         let gpuName = selectedGpu?.name ?? pc.gpuName
@@ -233,7 +231,7 @@ struct StatusDetailPopup: View {
                         ForEach(gpus) { gpu in
                             let active = gpu.id == selectedGpu?.id
                             Button(action: {
-                                selectedGpuId = gpu.id
+                                client.selectedGpuId = gpu.id
                             }) {
                                 HStack(spacing: 5) {
                                     Text(gpu.shortName)
@@ -385,7 +383,41 @@ struct StatusDetailPopup: View {
     private var diskDetailContent: some View {
         let pc = client.pcTelemetry
         return VStack(alignment: .leading, spacing: 8) {
-            if let temp = pc.ssdMaxTempC {
+            if !pc.ssds.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "thermometer")
+                            .foregroundColor(.orange)
+                        Text("Nhiệt độ tất cả SSD (\(pc.ssds.count) ổ)")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(.gray)
+                        Spacer()
+                    }
+
+                    ForEach(pc.ssds) { ssd in
+                        HStack(spacing: 8) {
+                            Image(systemName: "internaldrive")
+                                .font(.system(size: 11))
+                                .foregroundColor(.blue)
+                            Text(ssd.name)
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                            Spacer()
+                            Text(String(format: "%.0f°C", ssd.tempC))
+                                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                .foregroundColor(ssd.tempC > 65 ? .red : .orange)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background((ssd.tempC > 65 ? Color.red : Color.orange).opacity(0.16))
+                                .cornerRadius(5)
+                        }
+                    }
+                }
+                .padding(10)
+                .background(Color(hex: "#141B2D"))
+                .cornerRadius(10)
+            } else if let temp = pc.ssdMaxTempC {
                 HStack {
                     Image(systemName: "thermometer")
                         .foregroundColor(.orange)

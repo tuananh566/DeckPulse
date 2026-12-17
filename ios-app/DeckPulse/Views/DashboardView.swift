@@ -8,7 +8,7 @@ struct DashboardView: View {
     @StateObject private var deviceBattery = DeviceBatteryMonitor()
 
     @State private var activeSlideIndex: Int = 0 // 0 = Thông số, 1+ = Stream Deck slides
-    @State private var leftCardTab: Int = 0      // 0 = Media, 1 = G-Helper, 2 = ATK Mouse
+    @State private var leftCardTab: Int = 0      // 0 = Media, 1 = G-Helper + ATK Mouse
     @State private var showPairingSheet = false
     @State private var showMixerSheet = false
     @State private var activeDetail: StatusDetailKind? = nil
@@ -120,6 +120,9 @@ struct DashboardView: View {
             Spacer(minLength: 4)
 
             if activeSlideIndex > 0 {
+                let gpuLoad = client.activeGpu?.load ?? client.pcTelemetry.gpuLoad
+                let gpuTemp = client.activeGpu?.temp ?? client.pcTelemetry.gpuTemp
+
                 statusPill(
                     kind: .cpu,
                     icon: "cpu",
@@ -131,7 +134,7 @@ struct DashboardView: View {
                     kind: .gpu,
                     icon: "rectangle.3.group",
                     title: "GPU",
-                    value: "\(Int(client.pcTelemetry.gpuLoad))% \(Int(client.pcTelemetry.gpuTemp))°",
+                    value: "\(Int(gpuLoad))% \(Int(gpuTemp))°",
                     accent: .purple
                 )
                 statusPill(
@@ -148,42 +151,74 @@ struct DashboardView: View {
                     value: String(format: "%.0fG", client.pcTelemetry.diskFreeGb),
                     accent: .blue
                 )
-                statusPill(
-                    kind: .battery,
-                    icon: batteryPillIcon,
-                    title: "",
-                    value: client.pcTelemetry.powerWatts > 0
-                        ? "\(client.pcTelemetry.batteryPercent)% \(Int(client.pcTelemetry.powerWatts))W"
-                        : "\(client.pcTelemetry.batteryPercent)%",
-                    accent: batteryPillAccent
-                )
-            }
 
-            // Always visible: iPhone battery
-            compactBatteryPill(
-                icon: "iphone",
-                isCharging: deviceBattery.isCharging,
-                value: "\(deviceBattery.levelPercent)%",
-                accent: deviceBattery.accentColor
-            ) {
-                withAnimation(.easeOut(duration: 0.16)) {
-                    activeDetail = .battery
-                }
-            }
+                // Combined [Pin Laptop + Pin iPhone] pill
+                combinedLaptopIphoneBatteryPill
 
-            // Always visible: ATK Mouse battery
-            compactBatteryPill(
-                icon: "magicmouse.fill",
-                isCharging: client.mouse.isCharging,
-                value: client.mouse.connected ? "\(client.mouse.batteryPercent)%" : "--",
-                accent: mousePillAccent
-            ) {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    leftCardTab = 2
+                // Separate [Pin Chuột] pill
+                compactBatteryPill(
+                    icon: "magicmouse.fill",
+                    isCharging: client.mouse.isCharging,
+                    value: client.mouse.connected ? "\(client.mouse.batteryPercent)%" : "--",
+                    accent: mousePillAccent
+                ) {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        leftCardTab = 1
+                    }
                 }
             }
         }
         .frame(height: 32)
+    }
+
+    private var combinedLaptopIphoneBatteryPill: some View {
+        Button(action: {
+            withAnimation(.easeOut(duration: 0.16)) {
+                activeDetail = .battery
+            }
+        }) {
+            HStack(spacing: 4) {
+                HStack(spacing: 2.5) {
+                    Image(systemName: batteryPillIcon)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(batteryPillAccent)
+                    Text("\(client.pcTelemetry.batteryPercent)%")
+                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                }
+
+                Text("·")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(.gray)
+
+                HStack(spacing: 2.5) {
+                    Image(systemName: "iphone")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(deviceBattery.accentColor)
+                    if deviceBattery.isCharging {
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundColor(.green)
+                    }
+                    Text("\(deviceBattery.levelPercent)%")
+                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                }
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 5)
+            .background(cardSurfaceColor)
+            .cornerRadius(7)
+            .overlay(
+                RoundedRectangle(cornerRadius: 7)
+                    .stroke(activeDetail == .battery ? batteryPillAccent.opacity(0.8) : cardBorderColor, lineWidth: 1)
+            )
+        }
+        .buttonStyle(PlainButtonStyle())
+        .layoutPriority(1)
     }
 
     private var batteryPillIcon: String {
@@ -278,7 +313,7 @@ struct DashboardView: View {
         .layoutPriority(1)
     }
 
-    // MARK: - Unified Left Card (3 Swipeable Pages: Media · G-Helper · ATK Mouse)
+    // MARK: - Unified Left Card (2 Swipeable Pages: Media · G-Helper + ATK Mouse)
 
     private var unifiedLeftCard: some View {
         VStack(spacing: 8) {
@@ -286,17 +321,14 @@ struct DashboardView: View {
                 mediaPlayerSection
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .tag(0)
-                ghelperSection
+                combinedHardwareSection
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .tag(1)
-                atkMouseSection
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .tag(2)
             }
             .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
 
             HStack(spacing: 6) {
-                ForEach(0..<3, id: \.self) { idx in
+                ForEach(0..<2, id: \.self) { idx in
                     let active = idx == leftCardTab
                     Button(action: {
                         withAnimation(.easeInOut(duration: 0.2)) {
@@ -325,6 +357,19 @@ struct DashboardView: View {
             RoundedRectangle(cornerRadius: 12)
                 .stroke(cardBorderColor, lineWidth: 1)
         )
+    }
+
+    private var combinedHardwareSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ghelperSection
+
+            Rectangle()
+                .fill(Color.white.opacity(0.10))
+                .frame(height: 1)
+
+            atkMouseSection
+        }
+        .padding(.vertical, 2)
     }
 
     private var mediaPlayerSection: some View {
@@ -446,151 +491,125 @@ struct DashboardView: View {
     }
 
     private var ghelperSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Circle()
                     .fill(client.ghelper.running ? Color.green : Color.red)
-                    .frame(width: 8, height: 8)
+                    .frame(width: 7, height: 7)
                 Text(client.ghelper.running ? "G-Helper đang chạy" : "G-Helper chưa mở")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundColor(.white.opacity(0.9))
                 Spacer()
+                Text("Sạc: \(client.ghelper.chargeLimit)%")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundColor(.green)
             }
 
-            Spacer(minLength: 2)
-
-            VStack(alignment: .leading, spacing: 7) {
-                Text("Chế độ hiệu năng")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.gray)
-
-                HStack(spacing: 6) {
-                    ForEach(["Silent", "Balanced", "Turbo"], id: \.self) { mode in
-                        let active = client.ghelper.performanceMode.caseInsensitiveCompare(mode) == .orderedSame
-                        Button(action: {
-                            client.ghelper.performanceMode = mode
-                            client.setGHelper(performanceMode: mode, chargeLimit: nil)
-                        }) {
-                            Text(mode)
-                                .font(.system(size: 11.5, weight: .bold))
-                                .foregroundColor(active ? accentForegroundColor : .white)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(active ? accentColor : pillSurfaceColor)
-                                .cornerRadius(8)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(PlainButtonStyle())
+            HStack(spacing: 5) {
+                ForEach(["Silent", "Balanced", "Turbo"], id: \.self) { mode in
+                    let active = client.ghelper.performanceMode.caseInsensitiveCompare(mode) == .orderedSame
+                    Button(action: {
+                        client.ghelper.performanceMode = mode
+                        client.setGHelper(performanceMode: mode, chargeLimit: nil)
+                    }) {
+                        Text(mode)
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(active ? accentForegroundColor : .white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(active ? accentColor : pillSurfaceColor)
+                            .cornerRadius(7)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(PlainButtonStyle())
                 }
             }
 
-            Spacer(minLength: 2)
-
-            VStack(alignment: .leading, spacing: 7) {
-                Text("Giới hạn sạc pin: \(client.ghelper.chargeLimit)%")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.gray)
-
-                HStack(spacing: 6) {
-                    ForEach([60, 80, 100], id: \.self) { limit in
-                        let active = client.ghelper.chargeLimit == limit
-                        Button(action: {
-                            client.ghelper.chargeLimit = limit
-                            client.setGHelper(performanceMode: nil, chargeLimit: limit)
-                        }) {
-                            Text("\(limit)%")
-                                .font(.system(size: 11.5, weight: .bold))
-                                .foregroundColor(active ? .black : .white)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(active ? Color.green : pillSurfaceColor)
-                                .cornerRadius(8)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(PlainButtonStyle())
+            HStack(spacing: 5) {
+                ForEach([60, 80, 100], id: \.self) { limit in
+                    let active = client.ghelper.chargeLimit == limit
+                    Button(action: {
+                        client.ghelper.chargeLimit = limit
+                        client.setGHelper(performanceMode: nil, chargeLimit: limit)
+                    }) {
+                        Text("\(limit)%")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(active ? .black : .white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(active ? Color.green : pillSurfaceColor)
+                            .cornerRadius(7)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(PlainButtonStyle())
                 }
             }
-
-            Spacer(minLength: 2)
         }
-        .padding(.vertical, 4)
     }
 
     private var atkMouseSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(client.mouse.name)
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 11.5, weight: .bold))
                     .foregroundColor(.white)
                     .lineLimit(1)
                 Spacer()
                 Text(client.mouse.connectionMode)
-                    .font(.system(size: 10.5, weight: .bold))
+                    .font(.system(size: 9.5, weight: .bold))
                     .foregroundColor(.cyan)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
                     .background(Color.cyan.opacity(0.15))
-                    .cornerRadius(6)
+                    .cornerRadius(5)
             }
 
-            HStack(spacing: 10) {
-                HStack(spacing: 5) {
+            HStack(spacing: 8) {
+                HStack(spacing: 4) {
                     Image(systemName: client.mouse.isCharging ? "battery.100.bolt" : "battery.75")
-                        .font(.system(size: 14))
+                        .font(.system(size: 12))
                         .foregroundColor(client.mouse.batteryPercent <= 20 ? .red : .green)
-                    Text("\(client.mouse.batteryPercent)%")
-                        .font(.system(size: 14, weight: .bold, design: .monospaced))
+                    Text(client.mouse.connected ? "\(client.mouse.batteryPercent)%" : "--")
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
                         .foregroundColor(.white)
                 }
 
                 Spacer()
 
                 Text("\(client.mouse.pollingRateHz) Hz")
-                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .foregroundColor(.orange)
 
                 Text(client.mouse.isSleeping ? "Sleep" : (client.mouse.connected ? "Active" : "Offline"))
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundColor(client.mouse.connected ? .green : .gray)
             }
-            .padding(10)
-            .background(pillSurfaceColor)
-            .cornerRadius(9)
 
-            Spacer(minLength: 2)
+            Text("DPI: \(client.mouse.dpi)")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundColor(.gray)
 
-            VStack(alignment: .leading, spacing: 7) {
-                Text("DPI hiện tại: \(client.mouse.dpi)")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.gray)
-
-                HStack(spacing: 6) {
-                    ForEach(Array(client.mouse.dpiStages.enumerated()), id: \.offset) { index, dpiVal in
-                        let active = client.mouse.dpi == dpiVal || client.mouse.dpiStage == index
-                        Button(action: {
-                            client.mouse.dpiStage = index
-                            client.mouse.dpi = dpiVal
-                            client.setMouseDpi(stage: index, dpi: dpiVal)
-                        }) {
-                            Text("\(dpiVal)")
-                                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                                .foregroundColor(active ? .black : .white)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(active ? Color.orange : pillSurfaceColor)
-                                .cornerRadius(8)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(PlainButtonStyle())
+            HStack(spacing: 5) {
+                ForEach(Array(client.mouse.dpiStages.enumerated()), id: \.offset) { index, dpiVal in
+                    let active = client.mouse.dpi == dpiVal || client.mouse.dpiStage == index
+                    Button(action: {
+                        client.mouse.dpiStage = index
+                        client.mouse.dpi = dpiVal
+                        client.setMouseDpi(stage: index, dpi: dpiVal)
+                    }) {
+                        Text("\(dpiVal)")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundColor(active ? .black : .white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(active ? Color.orange : pillSurfaceColor)
+                            .cornerRadius(7)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(PlainButtonStyle())
                 }
             }
-
-            Spacer(minLength: 2)
         }
-        .padding(.vertical, 4)
     }
 
     // MARK: - Right Panel (Slide 0: Thông số · Slides 1+: Auto-Paginated Stream Deck)
@@ -723,12 +742,18 @@ struct DashboardView: View {
                         accentColor: accentColor,
                         borderColor: cardBorderColor,
                         tileGlassOpacity: glassOpacity,
-                        hasWallpaper: hasMainWallpaper
-                    ) { detailKind in
-                        withAnimation(.easeOut(duration: 0.16)) {
-                            activeDetail = detailKind
+                        hasWallpaper: hasMainWallpaper,
+                        onSelectDetail: { detailKind in
+                            withAnimation(.easeOut(duration: 0.16)) {
+                                activeDetail = detailKind
+                            }
+                        },
+                        onSelectMouse: {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                leftCardTab = 1
+                            }
                         }
-                    }
+                    )
                     .padding(.horizontal, 1)
                     .tag(0)
 

@@ -61,6 +61,9 @@ Server response:
     "drives": [
       { "name": "C:\\", "label": "Windows", "usedGb": 369.5, "freeGb": 142.5, "totalGb": 512.0, "tempC": 41.0 }
     ],
+    "ssds": [
+      { "id": "ssd-0", "name": "Samsung SSD 980 1TB", "tempC": 41.0 }
+    ],
     "batteryPercent": 80,
     "isCharging": false,
     "isPluggedIn": true,

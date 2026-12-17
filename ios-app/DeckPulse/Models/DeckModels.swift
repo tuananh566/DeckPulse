@@ -18,6 +18,12 @@ struct DiskDriveItem: Codable, Identifiable, Equatable {
     var tempC: Double? = nil
 }
 
+struct SsdTempItem: Codable, Identifiable, Equatable {
+    var id: String = ""
+    var name: String = ""
+    var tempC: Double = 0
+}
+
 struct GpuTelemetryItem: Codable, Identifiable, Equatable {
     var id: String = ""
     var name: String = ""
@@ -68,6 +74,7 @@ struct PcTelemetry: Codable {
     var diskTotalGb: Double = 0
     var ssdMaxTempC: Double? = nil
     var drives: [DiskDriveItem] = []
+    var ssds: [SsdTempItem] = []
 
     var batteryPercent: Int = 0
     var isCharging: Bool = false
@@ -110,6 +117,7 @@ struct PcTelemetry: Codable {
         diskTotalGb = try c.decodeIfPresent(Double.self, forKey: .diskTotalGb) ?? 0
         ssdMaxTempC = try c.decodeIfPresent(Double.self, forKey: .ssdMaxTempC)
         drives = try c.decodeIfPresent([DiskDriveItem].self, forKey: .drives) ?? []
+        ssds = try c.decodeIfPresent([SsdTempItem].self, forKey: .ssds) ?? []
 
         batteryPercent = try c.decodeIfPresent(Int.self, forKey: .batteryPercent) ?? 0
         isCharging = try c.decodeIfPresent(Bool.self, forKey: .isCharging) ?? false

@@ -36,6 +36,33 @@ final class DeckSocketClient: ObservableObject {
     @Published var mainWallpaperImage: UIImage? = nil
     @Published var standbyWallpaperImage: UIImage? = nil
     @Published var pairingConfig: PairingConfig?
+    @Published var selectedGpuId: String = "" {
+        didSet {
+            UserDefaults.standard.set(selectedGpuId, forKey: selectedGpuKey)
+        }
+    }
+
+    var activeGpu: GpuTelemetryItem? {
+        let gpus = pcTelemetry.gpus
+        if !selectedGpuId.isEmpty, let match = gpus.first(where: { $0.id == selectedGpuId }) {
+            return match
+        }
+        return gpus.first(where: { $0.isDiscrete }) ?? gpus.first
+    }
+
+    var activeGpuLoadHistory: [Double] {
+        if let gpu = activeGpu, let hist = gpuLoadHistories[gpu.id], !hist.isEmpty {
+            return hist
+        }
+        return gpuLoadHistory
+    }
+
+    var activeGpuTempHistory: [Double] {
+        if let gpu = activeGpu, let hist = gpuTempHistories[gpu.id], !hist.isEmpty {
+            return hist
+        }
+        return gpuTempHistory
+    }
 
     var effectiveMainWallpaper: UIImage? {
         mainWallpaperImage
@@ -86,8 +113,10 @@ final class DeckSocketClient: ObservableObject {
     private var audioProtectionUntil: [String: Date] = [:]
 
     private let storageKey = "deckpulse.pairing.v1"
+    private let selectedGpuKey = "deckpulse.selectedGpuId.v1"
 
     init() {
+        self.selectedGpuId = UserDefaults.standard.string(forKey: selectedGpuKey) ?? ""
         loadSavedPairing()
         loadCachedWallpapersOnLaunch()
         startMediaTickTimer()

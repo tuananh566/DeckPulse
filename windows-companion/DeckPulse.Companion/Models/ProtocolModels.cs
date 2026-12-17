@@ -19,6 +19,13 @@ public class DiskDriveItem
     [JsonPropertyName("tempC")] public double? TempC { get; set; }
 }
 
+public class SsdTempItem
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("tempC")] public double TempC { get; set; }
+}
+
 public class GpuTelemetryItem
 {
     [JsonPropertyName("id")] public string Id { get; set; } = "";
@@ -66,6 +73,7 @@ public class PcTelemetry
     [JsonPropertyName("diskTotalGb")] public double DiskTotalGb { get; set; }
     [JsonPropertyName("ssdMaxTempC")] public double? SsdMaxTempC { get; set; }
     [JsonPropertyName("drives")] public List<DiskDriveItem> Drives { get; set; } = new();
+    [JsonPropertyName("ssds")] public List<SsdTempItem> Ssds { get; set; } = new();
 
     [JsonPropertyName("batteryPercent")] public int BatteryPercent { get; set; }
     [JsonPropertyName("isCharging")] public bool IsCharging { get; set; }

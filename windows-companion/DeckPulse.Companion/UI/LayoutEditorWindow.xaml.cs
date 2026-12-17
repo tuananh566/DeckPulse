@@ -640,11 +640,12 @@ public partial class LayoutEditorWindow : Window
 
         Color standbySurfColor = ParseColor(standbyResolved.SurfaceHex, Color.FromRgb(13, 19, 34));
         Color standbyAccentColor = ParseColor(standbyResolved.AccentHex, Color.FromRgb(56, 189, 248));
-        Color standbyAccentFg = GetContrastingForeground(standbyAccentColor);
+        double standbyOpacity = effectiveStandbyPath != null ? cardOpacity : 0.96;
 
-        UpdatePreviewCardOpacity(StandbyWallpaperMediaPreview, standbySurfColor, effectiveStandbyPath != null ? cardOpacity : 0.96);
-        StandbyPreviewAccentBar.Background = new SolidColorBrush(standbyAccentColor);
-        StandbyPreviewAccentText.Foreground = new SolidColorBrush(standbyAccentFg);
+        UpdatePreviewCardOpacity(StandbyWallpaperMediaPreview, standbySurfColor, standbyOpacity);
+        UpdatePreviewCardOpacity(StandbyPreviewStreamDeckBtn, standbySurfColor, standbyOpacity);
+        StandbyPreviewStreamDeckBtn.BorderBrush = new SolidColorBrush(standbyAccentColor);
+        StandbyPreviewStreamDeckIcon.Foreground = new SolidColorBrush(standbyAccentColor);
     }
 
     private WallpaperPalette? GetOrExtractPreviewPalette(string? path)

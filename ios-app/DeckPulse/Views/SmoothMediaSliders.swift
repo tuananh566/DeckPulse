@@ -27,6 +27,7 @@ struct SmoothSeekSlider: View {
     let positionSec: Double
     let durationSec: Double
     var showTimeLabels: Bool = false
+    var inlineTimeLabels: Bool = false
     var accentColor: Color = .cyan
     let onEditingStarted: () -> Void
     let onCommitSeek: (Double) -> Void
@@ -40,7 +41,21 @@ struct SmoothSeekSlider: View {
             ? min(max(0, draftSec), safeDuration)
             : min(max(0, positionSec), safeDuration)
 
-        if showTimeLabels {
+        if inlineTimeLabels {
+            HStack(spacing: 5) {
+                Text(formatTime(displayedSec))
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .foregroundColor(.gray)
+                    .fixedSize()
+
+                sliderControl(safeDuration: safeDuration, displayedSec: displayedSec)
+
+                Text(formatTime(safeDuration))
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .foregroundColor(.gray)
+                    .fixedSize()
+            }
+        } else if showTimeLabels {
             VStack(spacing: 3) {
                 sliderControl(safeDuration: safeDuration, displayedSec: displayedSec)
 

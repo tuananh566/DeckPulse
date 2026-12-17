@@ -6,10 +6,17 @@ struct StandByClockMediaView: View {
     @ObservedObject var powerSaver: PowerSaverManager
     let onOpenMixer: () -> Void
 
-    private static let hourMinuteFormatter: DateFormatter = {
+    private static let fullTimeFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "vi_VN")
-        f.dateFormat = "HH:mm"
+        f.dateFormat = "HH:mm:ss"
+        return f
+    }()
+
+    private static let dateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "vi_VN")
+        f.dateFormat = "EEEE, dd/MM/yyyy"
         return f
     }()
 
@@ -23,155 +30,151 @@ struct StandByClockMediaView: View {
                 blurRadius: client.wallpaperConfig.blurRadius
             )
 
-            HStack(spacing: 14) {
-                leftClockColumn
-                    .frame(width: 265)
-                    .frame(maxHeight: .infinity)
-                rightColumn
+            VStack(spacing: 12) {
+                centeredClockView
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                bottomDockRow
+                    .frame(height: 96)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
         }
     }
 
-    // MARK: - Left Column: Minimalist StandBy Clock (No Glass Box, No Seconds, No Eco Pills)
+    // MARK: - Centered Clock (HH:mm:ss same size + compact date, floating over wallpaper)
 
-    private var leftClockColumn: some View {
-        TimelineView(.everyMinute) { context in
-            Text(Self.hourMinuteFormatter.string(from: context.date))
-                .font(.system(size: 86, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundColor(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .shadow(color: .black.opacity(0.65), radius: 8, x: 0, y: 2)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+    private var centeredClockView: some View {
+        TimelineView(.periodic(from: .now, by: 1.0)) { context in
+            VStack(spacing: 6) {
+                Text(Self.fullTimeFormatter.string(from: context.date))
+                    .font(.system(size: 86, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .shadow(color: .black.opacity(0.72), radius: 10, x: 0, y: 2)
+
+                Text(Self.dateFormatter.string(from: context.date).capitalized)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.88))
+                    .lineLimit(1)
+                    .shadow(color: .black.opacity(0.65), radius: 5, x: 0, y: 1)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         }
     }
 
-    // MARK: - Right Column: Media Player Card + Large Stream Deck Return Button
+    // MARK: - Bottom Dock: Compact Media Player (left) + Glass/Accent-Border Stream Deck (right)
 
-    private var rightColumn: some View {
-        VStack(spacing: 10) {
-            rightMediaCard
-
-            Button(action: {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    powerSaver.exitStandBy()
-                }
-            }) {
-                HStack(spacing: 8) {
-                    Image(systemName: "square.grid.2x2.fill")
-                        .font(.system(size: 16, weight: .bold))
-                    Text("Stream Deck")
-                        .font(.system(size: 15, weight: .bold))
-                }
-                .foregroundColor(accentForegroundColor)
+    private var bottomDockRow: some View {
+        HStack(spacing: 10) {
+            compactMediaCard
                 .frame(maxWidth: .infinity)
-                .frame(height: 46)
-                .background(accentColor)
-                .cornerRadius(12)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(PlainButtonStyle())
+                .frame(height: 96)
+
+            streamDeckButton
+                .frame(width: 115, height: 96)
         }
     }
 
-    private var rightMediaCard: some View {
-        VStack(spacing: 9) {
-            HStack {
-                Text("Đang phát trên PC")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.gray)
-                Spacer()
-            }
-
-            HStack(spacing: 12) {
-                albumArtView
-                    .frame(width: 78, height: 78)
-                    .cornerRadius(12)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(Color.white.opacity(0.14), lineWidth: 1)
-                    )
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(client.mediaState.title.isEmpty ? "Chưa có nhạc đang phát" : client.mediaState.title)
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(.white)
-                        .lineLimit(2)
-
-                    Text(client.mediaState.artist.isEmpty ? "Windows Media" : client.mediaState.artist)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.gray)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-            }
-
-            if client.mediaState.durationSec > 1 {
-                SmoothSeekSlider(
-                    positionSec: client.mediaState.positionSec,
-                    durationSec: client.mediaState.durationSec,
-                    showTimeLabels: true,
-                    accentColor: accentColor,
-                    onEditingStarted: { client.isSeekingMedia = true },
-                    onCommitSeek: { client.commitMediaSeek(to: $0) }
-                )
-            } else {
-                Spacer(minLength: 0)
-            }
-
-            HStack(spacing: 32) {
-                Button(action: { client.sendMediaControl(command: "prev") }) {
-                    Image(systemName: "backward.fill")
-                        .font(.system(size: 20))
-                        .foregroundColor(.white)
-                }
-                Button(action: { client.sendMediaControl(command: "play_pause") }) {
-                    Image(systemName: client.mediaState.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                        .font(.system(size: 40))
-                        .foregroundColor(accentColor)
-                }
-                Button(action: { client.sendMediaControl(command: "next") }) {
-                    Image(systemName: "forward.fill")
-                        .font(.system(size: 20))
-                        .foregroundColor(.white)
-                }
-            }
-
-            HStack(spacing: 8) {
-                Button(action: {
-                    let next = !client.mediaState.masterMuted
-                    client.mediaState.masterMuted = next
-                    client.setAudio(target: "master", volume: nil, muted: next)
-                }) {
-                    Image(systemName: client.mediaState.masterMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .font(.system(size: 14))
-                        .foregroundColor(client.mediaState.masterMuted ? .red : .white)
-                }
-
-                SmoothVolumeSlider(
-                    volume: client.mediaState.masterVolume,
-                    accentColor: .white,
-                    onEditingStarted: { client.beginAudioDrag(target: "master") },
-                    onDragChanged: { client.updateAudioDrag(target: "master", volume: $0) },
-                    onCommitVolume: { client.commitAudioDrag(target: "master", volume: $0) }
+    private var compactMediaCard: some View {
+        HStack(spacing: 10) {
+            albumArtView
+                .frame(width: 76, height: 76)
+                .cornerRadius(10)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(Color.white.opacity(0.14), lineWidth: 1)
                 )
 
-                Button(action: onOpenMixer) {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(accentColor)
-                        .padding(7)
-                        .background(Color.white.opacity(0.08))
-                        .cornerRadius(7)
+            VStack(spacing: 6) {
+                // Top Row: Title/Artist (left) + Transport Controls (right)
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(client.mediaState.title.isEmpty ? "Chưa có nhạc đang phát" : client.mediaState.title)
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+
+                        Text(client.mediaState.artist.isEmpty ? "Windows Media" : client.mediaState.artist)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(.white.opacity(0.68))
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 4)
+
+                    HStack(spacing: 16) {
+                        Button(action: { client.sendMediaControl(command: "prev") }) {
+                            Image(systemName: "backward.fill")
+                                .font(.system(size: 16))
+                                .foregroundColor(.white)
+                        }
+                        Button(action: { client.sendMediaControl(command: "play_pause") }) {
+                            Image(systemName: client.mediaState.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                                .font(.system(size: 30))
+                                .foregroundColor(accentColor)
+                        }
+                        Button(action: { client.sendMediaControl(command: "next") }) {
+                            Image(systemName: "forward.fill")
+                                .font(.system(size: 16))
+                                .foregroundColor(.white)
+                        }
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+
+                // Bottom Row: Inline Seek Bar + Compact Volume + Mixer
+                HStack(spacing: 8) {
+                    if client.mediaState.durationSec > 1 {
+                        SmoothSeekSlider(
+                            positionSec: client.mediaState.positionSec,
+                            durationSec: client.mediaState.durationSec,
+                            inlineTimeLabels: true,
+                            accentColor: accentColor,
+                            onEditingStarted: { client.isSeekingMedia = true },
+                            onCommitSeek: { client.commitMediaSeek(to: $0) }
+                        )
+                    } else {
+                        Spacer(minLength: 0)
+                    }
+
+                    HStack(spacing: 6) {
+                        Button(action: {
+                            let next = !client.mediaState.masterMuted
+                            client.mediaState.masterMuted = next
+                            client.setAudio(target: "master", volume: nil, muted: next)
+                        }) {
+                            Image(systemName: client.mediaState.masterMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                .font(.system(size: 13))
+                                .foregroundColor(client.mediaState.masterMuted ? .red : .white)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+
+                        SmoothVolumeSlider(
+                            volume: client.mediaState.masterVolume,
+                            accentColor: .white,
+                            onEditingStarted: { client.beginAudioDrag(target: "master") },
+                            onDragChanged: { client.updateAudioDrag(target: "master", volume: $0) },
+                            onCommitVolume: { client.commitAudioDrag(target: "master", volume: $0) }
+                        )
+                        .frame(width: 96)
+
+                        Button(action: onOpenMixer) {
+                            Image(systemName: "slider.horizontal.3")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(accentColor)
+                                .padding(6)
+                                .background(Color.white.opacity(0.08))
+                                .cornerRadius(6)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
                 }
             }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(10)
         .background(cardSurfaceColor)
         .cornerRadius(16)
         .overlay(
@@ -179,6 +182,35 @@ struct StandByClockMediaView: View {
                 .stroke(cardBorderColor, lineWidth: 1)
         )
     }
+
+    private var streamDeckButton: some View {
+        Button(action: {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                powerSaver.exitStandBy()
+            }
+        }) {
+            VStack(spacing: 6) {
+                Image(systemName: "square.grid.2x2.fill")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundColor(accentColor)
+                Text("Stream Deck")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+            }
+            .frame(width: 115, height: 96)
+            .background(cardSurfaceColor)
+            .cornerRadius(16)
+            .overlay(
+                RoundedRectangle(cornerRadius: 16)
+                    .stroke(accentColor.opacity(0.85), lineWidth: 1.5)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+
+    // MARK: - Theme Helpers
 
     private var hasStandByWallpaper: Bool {
         client.effectiveStandByWallpaper != nil
@@ -200,10 +232,6 @@ struct StandByClockMediaView: View {
 
     private var accentColor: Color {
         isAdaptiveActive ? Color(hex: client.wallpaperConfig.standbyAccentHex ?? "#38BDF8") : Color.cyan
-    }
-
-    private var accentForegroundColor: Color {
-        isAdaptiveActive ? Color.contrastingForeground(forHex: client.wallpaperConfig.standbyAccentHex ?? "#38BDF8") : Color.black
     }
 
     private var cardBgOpacity: Double {
@@ -230,7 +258,7 @@ struct StandByClockMediaView: View {
             ZStack {
                 tileBaseColor
                 Image(systemName: "music.note")
-                    .font(.system(size: 32))
+                    .font(.system(size: 30))
                     .foregroundColor(accentColor)
             }
         }

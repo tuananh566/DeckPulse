@@ -336,36 +336,55 @@
                                                 </Image.Effect>
                                             </Image>
                                             <Rectangle x:Name="StandbyWallpaperDimOverlay" Fill="#000000" Opacity="0.25"/>
-                                            <Grid Margin="12">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="170"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                </Grid.ColumnDefinitions>
-                                                <!-- Minimalist floating clock (no card box, no seconds, no eco pills) -->
-                                                <StackPanel Grid.Column="0" VerticalAlignment="Center" HorizontalAlignment="Center">
-                                                    <TextBlock Text="05:23" FontSize="42" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center">
+                                            <Grid Margin="10">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="*"/>
+                                                    <RowDefinition Height="56"/>
+                                                </Grid.RowDefinitions>
+                                                <!-- Centered HH:mm:ss clock + compact date, floating over wallpaper -->
+                                                <StackPanel Grid.Row="0" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                    <TextBlock Text="05:23:45" FontSize="36" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center">
                                                         <TextBlock.Effect>
-                                                            <DropShadowEffect Color="#000000" BlurRadius="8" ShadowDepth="1" Opacity="0.8"/>
+                                                            <DropShadowEffect Color="#000000" BlurRadius="8" ShadowDepth="1" Opacity="0.85"/>
+                                                        </TextBlock.Effect>
+                                                    </TextBlock>
+                                                    <TextBlock Text="Thứ Năm, 17/12/2026" FontSize="10.5" FontWeight="SemiBold" Foreground="#E2E8F0" HorizontalAlignment="Center">
+                                                        <TextBlock.Effect>
+                                                            <DropShadowEffect Color="#000000" BlurRadius="5" ShadowDepth="1" Opacity="0.75"/>
                                                         </TextBlock.Effect>
                                                     </TextBlock>
                                                 </StackPanel>
-                                                <Grid Grid.Column="1" Margin="8,0,0,0">
-                                                    <Grid.RowDefinitions>
-                                                        <RowDefinition Height="*"/>
-                                                        <RowDefinition Height="Auto"/>
-                                                    </Grid.RowDefinitions>
-                                                    <Border x:Name="StandbyWallpaperMediaPreview" Grid.Row="0" CornerRadius="8" Padding="8"
-                                                            BorderBrush="#33FFFFFF" BorderThickness="1" Margin="0,0,0,6">
+
+                                                <!-- Bottom dock: Compact Media Card (left) + Glass/Accent-Border Stream Deck (right) -->
+                                                <Grid Grid.Row="1">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="90"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border x:Name="StandbyWallpaperMediaPreview" Grid.Column="0" CornerRadius="8" Padding="8,5"
+                                                            BorderBrush="#33FFFFFF" BorderThickness="1" Margin="0,0,6,0">
+                                                        <Border.Background>
+                                                            <SolidColorBrush Color="#0D1322" Opacity="0.55"/>
+                                                        </Border.Background>
+                                                        <DockPanel>
+                                                            <Border DockPanel.Dock="Left" Width="38" Height="38" CornerRadius="6" Background="#1E293B" Margin="0,0,8,0">
+                                                                <TextBlock Text="♫" FontSize="16" Foreground="#38BDF8" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                            </Border>
+                                                            <StackPanel VerticalAlignment="Center">
+                                                                <TextBlock Text="Đang phát trên PC" FontSize="11" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+                                                                <TextBlock Text="Tua nhạc · Âm lượng" FontSize="9.5" Foreground="#94A3B8" Margin="0,2,0,0"/>
+                                                            </StackPanel>
+                                                        </DockPanel>
+                                                    </Border>
+                                                    <Border x:Name="StandbyPreviewStreamDeckBtn" Grid.Column="1" CornerRadius="8" Padding="6"
+                                                            BorderBrush="#38BDF8" BorderThickness="1.5">
                                                         <Border.Background>
                                                             <SolidColorBrush Color="#0D1322" Opacity="0.55"/>
                                                         </Border.Background>
                                                         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                                            <TextBlock Text="Đang phát trên PC" FontSize="11" FontWeight="SemiBold" Foreground="#E2E8F0" HorizontalAlignment="Center"/>
-                                                            <TextBlock Text="Thanh tua &amp; Âm lượng" FontSize="10" Foreground="#94A3B8" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                                                            <TextBlock x:Name="StandbyPreviewStreamDeckIcon" Text="⊞" FontSize="14" FontWeight="Bold" Foreground="#38BDF8" HorizontalAlignment="Center"/>
+                                                            <TextBlock Text="Stream Deck" FontSize="9.5" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center"/>
                                                         </StackPanel>
-                                                    </Border>
-                                                    <Border x:Name="StandbyPreviewAccentBar" Grid.Row="1" CornerRadius="7" Padding="8,6" Background="#38BDF8">
-                                                        <TextBlock x:Name="StandbyPreviewAccentText" Text="⊞ Stream Deck" FontSize="11" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center"/>
                                                     </Border>
                                                 </Grid>
                                             </Grid>
